@@ -10,14 +10,14 @@ export type Commit = {
 
 export type Config = {
   allBranches?: boolean;
-  defaultAuthor?: string;
+  defaultAuthor?: string | string[];
   defaultDays?: number;
   includeMergeCommits?: boolean;
   repositories: RepoInput[];
 };
 
 export type Payload = {
-  filters: { allBranches: boolean; author?: string; includeMergeCommits: boolean; };
+  filters: { allBranches: boolean; author?: string; includeMergeCommits: boolean;};
   generatedAt: string;
   range: { days?: number; since: string; until: string };
   repositories: RepoResult[];

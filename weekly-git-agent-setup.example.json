@@ -8,7 +8,9 @@
     }
   ],
   "defaultDays": 7,
-  "defaultAuthor": "your.email@example.com | Your Name",
+  "defaultAuthor": [
+    "John Doe <john.doe@example.com>"
+  ],
   "includeMergeCommits": false,
   "allBranches": false
 }

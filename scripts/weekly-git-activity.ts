@@ -50,6 +50,29 @@ function asBoolean(value: unknown): boolean {
   return value === true;
 }
 
+function escapeRegex(value: string): string {
+  return value.replace(/[|\\{}()[\]^$+*?.]/g, "\\$&");
+}
+
+function normalizeAuthorFilter(
+  value: Config["defaultAuthor"],
+): string | undefined {
+  if (typeof value === "string") {
+    return value.trim() || undefined;
+  }
+
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+
+  const authors = value
+    .map((author) => (typeof author === "string" ? author.trim() : ""))
+    .filter(Boolean)
+    .map(escapeRegex);
+
+  return authors.length ? authors.join("\\|") : undefined;
+}
+
 function expandPath(input: string): string {
   return path.resolve(input.replace(/^~(?=$|\/|\\)/, os.homedir()));
 }
@@ -390,7 +413,8 @@ async function main() {
     ? new Set(requestedRepos)
     : undefined;
 
-  const author = asString(values.author) || config.defaultAuthor;
+  const author =
+    asString(values.author) || normalizeAuthorFilter(config.defaultAuthor);
 
   const includeMergeCommits =
     asBoolean(values["include-merges"]) || config.includeMergeCommits === true;
