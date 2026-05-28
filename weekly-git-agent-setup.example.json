@@ -1,0 +1,14 @@
+{
+  "repositories": [
+    "~/code/my-frontend-app",
+    "~/code/my-backend-api",
+    {
+      "name": "shared-components",
+      "path": "~/work/shared-components"
+    }
+  ],
+  "defaultDays": 7,
+  "defaultAuthor": "your.email@example.com | Your Name",
+  "includeMergeCommits": false,
+  "allBranches": false
+}

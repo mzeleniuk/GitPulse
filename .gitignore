@@ -15,6 +15,7 @@ pnpm-debug.log*
 .env
 .env.*
 !.env.example
+weekly-git-agent-setup.json
 
 # OS files
 .DS_Store
