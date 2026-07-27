@@ -1,0 +1,264 @@
+import { execFile as execFileCallback } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+
+import { Commit, Config, Repo, RepoInput } from "./types";
+
+const execFile = promisify(execFileCallback);
+
+export const FIELD_SEP = "\x1f";
+export const RECORD_SEP = "\x1e";
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function asString(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+export function asBoolean(value: unknown): boolean {
+  return value === true;
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[|\\{}()[\]^$+*?.]/g, "\\$&");
+}
+
+export function normalizeAuthorFilter(
+  value: Config["defaultAuthor"],
+): string | undefined {
+  if (typeof value === "string") {
+    return value.trim() || undefined;
+  }
+
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+
+  const authors = value
+    .map((author) => (typeof author === "string" ? author.trim() : ""))
+    .filter(Boolean)
+    .map(escapeRegex);
+
+  return authors.length ? authors.join("\\|") : undefined;
+}
+
+export function expandPath(input: string): string {
+  return path.resolve(input.replace(/^~(?=$|\/|\\)/, os.homedir()));
+}
+
+export function parseDate(value: string, label: string): Date {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    throw new Error(`Invalid ${label} date: ${value}`);
+  }
+
+  return date;
+}
+
+export function loadConfig(configPath: string): Config {
+  if (!existsSync(configPath)) {
+    throw new Error(`Config file not found: ${configPath}`);
+  }
+
+  const raw = JSON.parse(readFileSync(configPath, "utf8"));
+
+  if (!Array.isArray(raw.repositories)) {
+    throw new Error(`Config file must contain a "repositories" array.`);
+  }
+
+  return raw as Config;
+}
+
+export function normalizeRepo(repo: RepoInput): Repo {
+  if (typeof repo === "string") {
+    const repoPath = expandPath(repo);
+
+    return {
+      name: path.basename(repoPath),
+      path: repoPath,
+    };
+  }
+
+  const repoPath = expandPath(repo.path);
+
+  return {
+    name: repo.name || path.basename(repoPath),
+    path: repoPath,
+    ...(repo.author !== undefined ? { author: repo.author } : {}),
+    ...(repo.includeMergeCommits !== undefined
+      ? { includeMergeCommits: repo.includeMergeCommits }
+      : {}),
+    ...(repo.allBranches !== undefined
+      ? { allBranches: repo.allBranches }
+      : {}),
+  };
+}
+
+export async function git(
+  repoPath: string,
+  args: string[],
+  allowFailure = false,
+): Promise<string> {
+  try {
+    const result = await execFile("git", ["-C", repoPath, ...args], {
+      encoding: "utf8",
+      maxBuffer: 50 * 1024 * 1024,
+    });
+
+    return result.stdout;
+  } catch (error: any) {
+    if (allowFailure) {
+      return error?.stdout || "";
+    }
+
+    const stderr = error?.stderr ? String(error.stderr) : "";
+    const stdout = error?.stdout ? String(error.stdout) : "";
+
+    throw new Error(
+      `git -C ${repoPath} ${args.join(" ")} failed\n${stderr || stdout}`,
+    );
+  }
+}
+
+export async function getRepoRoot(repoPath: string): Promise<string> {
+  if (!existsSync(repoPath)) {
+    throw new Error(`Repository path does not exist: ${repoPath}`);
+  }
+
+  return (await git(repoPath, ["rev-parse", "--show-toplevel"])).trim();
+}
+
+export async function getRemoteUrl(
+  repoPath: string,
+): Promise<string | undefined> {
+  const remote = await git(
+    repoPath,
+    ["config", "--get", "remote.origin.url"],
+    true,
+  );
+
+  return remote.trim() || undefined;
+}
+
+export function parseGitLog(output: string, includeBodies: boolean): Commit[] {
+  return output
+    .split(RECORD_SEP)
+    .map((record) => record.trim())
+    .filter(Boolean)
+    .map((record) => {
+      const parts = record.split(FIELD_SEP);
+
+      const [
+        hash = "",
+        shortHash = "",
+        authorName = "",
+        authorEmail = "",
+        date = "",
+        subject = "",
+        ...bodyParts
+      ] = parts;
+
+      const commit: Commit = {
+        hash,
+        shortHash,
+        authorName,
+        authorEmail,
+        date,
+        subject,
+      };
+
+      if (includeBodies) {
+        const body = bodyParts.join(FIELD_SEP).trim();
+
+        if (body) {
+          commit.body = body;
+        }
+      }
+
+      return commit;
+    })
+    .filter((commit) => commit.hash);
+}
+
+export async function readCommits(options: {
+  repoPath: string;
+  since: Date;
+  until: Date;
+  author?: string;
+  includeMergeCommits: boolean;
+  allBranches: boolean;
+  includeBodies: boolean;
+  maxCommits: number;
+}): Promise<Commit[]> {
+  const fields = options.includeBodies
+    ? ["%H", "%h", "%an", "%ae", "%cI", "%s", "%b"]
+    : ["%H", "%h", "%an", "%ae", "%cI", "%s"];
+
+  const prettyFormat = `format:${fields.join("%x1f")}%x1e`;
+
+  const args = [
+    "log",
+    `--since=${options.since.toISOString()}`,
+    `--until=${options.until.toISOString()}`,
+    `--max-count=${options.maxCommits}`,
+    `--pretty=${prettyFormat}`,
+    "--reverse",
+  ];
+
+  if (!options.includeMergeCommits) {
+    args.push("--no-merges");
+  }
+
+  if (options.allBranches) {
+    args.push("--all");
+  }
+
+  if (options.author?.trim()) {
+    args.push(`--author=${options.author.trim()}`);
+  }
+
+  const output = await git(options.repoPath, args);
+  return parseGitLog(output, options.includeBodies);
+}
+
+export function resolveConfigPath(configArg?: string): string {
+  return expandPath(
+    configArg ||
+      process.env.WEEKLY_GIT_CONFIG ||
+      "./weekly-git-agent-setup.json",
+  );
+}
+
+export function resolveRequestedRepoSet(
+  reposArg?: string,
+): Set<string> | undefined {
+  const requestedRepos = reposArg
+    ?.split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
+
+  return requestedRepos?.length ? new Set(requestedRepos) : undefined;
+}
+
+export function filterRepos(
+  config: Config,
+  requestedRepoSet?: Set<string>,
+): Repo[] {
+  const repos = config.repositories
+    .map(normalizeRepo)
+    .filter((repo) => !requestedRepoSet || requestedRepoSet.has(repo.name));
+
+  if (!repos.length) {
+    throw new Error(
+      requestedRepoSet
+        ? `No configured repositories matched: ${[...requestedRepoSet].join(
+            ", ",
+          )}`
+        : "No repositories configured.",
+    );
+  }
+
+  return repos;
+}
