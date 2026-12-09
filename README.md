@@ -27,7 +27,7 @@ Create `weekly-git-agent-setup.json` in the project root. You can copy the examp
 npm run weekly -- --days 7
 ```
 
-Useful options: `--author`, `--repos`, `--since`, `--until`, `--json`, `--fetch`, `--bodies`, `--merges`, `--no-merges`, `--all-branches`, and `--no-all-branches`. `--include-merges` is an alias for `--merges`, and `--current-branch` is an alias for `--no-all-branches`.
+Useful options: `--author`, `--repos`, `--since`, `--until`, `--json`, `--fetch`, `--max`, `--bodies`, `--merges`, `--no-merges`, `--all-branches`, and `--no-all-branches`. `--include-merges` is an alias for `--merges`, and `--current-branch` is an alias for `--no-all-branches`.
 
 ## Option precedence
 

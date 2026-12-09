@@ -11,14 +11,15 @@ import {
   git,
   loadConfig,
   parseDate,
+  parseMaxCommits,
   readCommits,
   resolveCliAuthor,
   resolveCliToggle,
   resolveConfigPath,
   resolveFilters,
   resolveRequestedRepoSet,
+  truncationMessage,
 } from "./git-activity";
-import { Commit } from "./types";
 
 function showHelp() {
   console.log(`
@@ -40,7 +41,9 @@ Options:
                                branch. Defaults to all branches. Overrides the config
                                (--current-branch is an alias for --no-all-branches)
       --fetch                  Run git fetch --all --prune before reading logs
-      --max <number>           Maximum commits per repository. Defaults to 5000
+      --max <number>           Maximum commits per repository. Keeps the most recent
+                               commits and warns when older ones are cut.
+                               Defaults to 5000
   -h, --help                   Show help
 
 Examples:
@@ -70,6 +73,7 @@ type RepoAttributionResult = {
   name: string;
   error?: string;
   stats?: ReturnType<typeof aggregateRepoAttributionStats>;
+  truncated?: boolean;
 };
 
 function formatReport(
@@ -99,6 +103,10 @@ function formatReport(
     lines.push(
       `Commits: ${stats.totalCommits} total, ${stats.attributedCommits} with Claude attribution (${stats.attributionRate.toFixed(1)}%)`,
     );
+
+    if (result.truncated) {
+      lines.push(truncationMessage(stats.totalCommits));
+    }
 
     if (stats.totalCommits === 0) {
       lines.push("");
@@ -220,11 +228,7 @@ async function main() {
   const globalFilters = resolveFilters({ cli: cliFilters, config });
 
   const shouldFetch = asBoolean(values.fetch);
-  const maxCommits = Number(asString(values.max) ?? 5000);
-
-  if (!Number.isFinite(maxCommits) || maxCommits < 1) {
-    throw new Error(`Invalid --max value: ${values.max}`);
-  }
+  const maxCommits = parseMaxCommits(asString(values.max), 5000);
 
   const repos = filterRepos(config, requestedRepoSet);
   const results: RepoAttributionResult[] = [];
@@ -240,7 +244,7 @@ async function main() {
 
       const filters = resolveFilters({ cli: cliFilters, config, repo });
 
-      const commits: Commit[] = await readCommits({
+      const { commits, truncated } = await readCommits({
         repoPath: repoRoot,
         since,
         until,
@@ -251,9 +255,14 @@ async function main() {
         ...(filters.author !== undefined ? { author: filters.author } : {}),
       });
 
+      if (truncated) {
+        console.error(`[${repo.name}] ${truncationMessage(commits.length)}`);
+      }
+
       results.push({
         name: repo.name,
         stats: aggregateRepoAttributionStats(commits),
+        ...(truncated ? { truncated } : {}),
       });
     } catch (error: any) {
       results.push({

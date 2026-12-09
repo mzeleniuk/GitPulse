@@ -102,6 +102,25 @@ export function resolveFilters(options: {
   };
 }
 
+export function parseMaxCommits(
+  value: string | undefined,
+  defaultValue: number,
+): number {
+  if (value === undefined) return defaultValue;
+
+  const maxCommits = Number(value);
+
+  if (!/^\d+$/.test(value.trim()) || maxCommits < 1) {
+    throw new Error(`Invalid --max value: ${value}. Use a positive integer.`);
+  }
+
+  return maxCommits;
+}
+
+export function truncationMessage(shown: number): string {
+  return `Showing the ${shown} most recent commits. Raise --max to see more.`;
+}
+
 export function expandPath(input: string): string {
   return path.resolve(input.replace(/^~(?=$|\/|\\)/, os.homedir()));
 }
@@ -250,7 +269,7 @@ export async function readCommits(options: {
   allBranches: boolean;
   includeBodies: boolean;
   maxCommits: number;
-}): Promise<Commit[]> {
+}): Promise<{ commits: Commit[]; truncated: boolean }> {
   const fields = options.includeBodies
     ? ["%H", "%h", "%an", "%ae", "%cI", "%s", "%b"]
     : ["%H", "%h", "%an", "%ae", "%cI", "%s"];
@@ -261,7 +280,8 @@ export async function readCommits(options: {
     "log",
     `--since=${options.since.toISOString()}`,
     `--until=${options.until.toISOString()}`,
-    `--max-count=${options.maxCommits}`,
+    // Git applies --max-count before --reverse, so it keeps the newest commits. Ask for one extra to detect that older commits were cut.
+    `--max-count=${options.maxCommits + 1}`,
     `--pretty=${prettyFormat}`,
     "--reverse",
   ];
@@ -283,7 +303,14 @@ export async function readCommits(options: {
   }
 
   const output = await git(options.repoPath, args);
-  return parseGitLog(output, options.includeBodies);
+  const commits = parseGitLog(output, options.includeBodies);
+
+  if (commits.length <= options.maxCommits) {
+    return { commits, truncated: false };
+  }
+
+  // The output is oldest first, so the extra commit is the first one.
+  return { commits: commits.slice(1), truncated: true };
 }
 
 export function resolveConfigPath(configArg?: string): string {

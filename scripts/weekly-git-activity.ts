@@ -12,12 +12,14 @@ import {
   git,
   loadConfig,
   parseDate,
+  parseMaxCommits,
   readCommits,
   resolveCliAuthor,
   resolveCliToggle,
   resolveConfigPath,
   resolveFilters,
   resolveRequestedRepoSet,
+  truncationMessage,
 } from "./git-activity";
 import { Filters, Payload, RepoResult } from "./types";
 
@@ -43,6 +45,9 @@ Options:
                                (--current-branch is an alias for --no-all-branches)
       --bodies                 Include full commit bodies
       --fetch                  Run git fetch --all --prune before reading logs
+      --max <number>           Maximum commits per repository. Keeps the most recent
+                               commits and warns when older ones are cut.
+                               Defaults to 500
       --json                   Output JSON instead of Markdown
   -h, --help                   Show help
 
@@ -126,6 +131,11 @@ function toMarkdown(payload: Payload): string {
       lines.push("_No commits found._");
       lines.push("");
       continue;
+    }
+
+    if (repo.truncated) {
+      lines.push(`_${truncationMessage(repo.commitCount)}_`);
+      lines.push("");
     }
 
     for (const commit of repo.commits) {
@@ -263,7 +273,7 @@ async function main() {
   const globalFilters = resolveFilters({ cli: cliFilters, config });
 
   const includeBodies = asBoolean(values.bodies);
-  const maxCommits = Number(asString(values.max) ?? 500);
+  const maxCommits = parseMaxCommits(asString(values.max), 500);
   const outputJson = asBoolean(values.json);
   const repos = filterRepos(config, requestedRepoSet);
   const results: RepoResult[] = [];
@@ -283,7 +293,7 @@ async function main() {
       const filters = resolveFilters({ cli: cliFilters, config, repo });
       const remoteUrl = await getRemoteUrl(repoRoot);
 
-      const commits = await readCommits({
+      const { commits, truncated } = await readCommits({
         repoPath: repoRoot,
         since,
         until,
@@ -296,6 +306,10 @@ async function main() {
 
       totalCommits += commits.length;
 
+      if (truncated) {
+        console.error(`[${repo.name}] ${truncationMessage(commits.length)}`);
+      }
+
       results.push({
         name: repo.name,
         path: repoRoot,
@@ -303,6 +317,7 @@ async function main() {
         commits,
         filters,
         ...(remoteUrl !== undefined ? { remoteUrl } : {}),
+        ...(truncated ? { truncated } : {}),
       });
     } catch (error: any) {
       results.push({
