@@ -125,14 +125,68 @@ export function expandPath(input: string): string {
   return path.resolve(input.replace(/^~(?=$|\/|\\)/, os.homedir()));
 }
 
-export function parseDate(value: string, label: string): Date {
-  const date = new Date(value);
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+// A date-only value (YYYY-MM-DD) is local midnight, not UTC midnight. With
+// endOfDay it is the start of the next local day, so --until includes the
+// given day. Any other value goes through the Date parser, which honors an
+// explicit offset or Z.
+export function parseDate(
+  value: string,
+  label: string,
+  options: { endOfDay?: boolean } = {},
+): Date {
+  const match = DATE_ONLY.exec(value.trim());
+  let date: Date;
+
+  if (match) {
+    const [year, month, day] = match.slice(1).map(Number) as [
+      number,
+      number,
+      number,
+    ];
+
+    date = new Date(year, month - 1, day);
+
+    if (
+      date.getFullYear() !== year ||
+      date.getMonth() !== month - 1 ||
+      date.getDate() !== day
+    ) {
+      throw new Error(`Invalid ${label} date: ${value}`);
+    }
+
+    if (options.endOfDay) {
+      date = new Date(year, month - 1, day + 1);
+    }
+  } else {
+    date = new Date(value);
+  }
 
   if (Number.isNaN(date.getTime())) {
     throw new Error(`Invalid ${label} date: ${value}`);
   }
 
   return date;
+}
+
+export function assertRangeOrder(since: Date, until: Date): void {
+  if (since.getTime() >= until.getTime()) {
+    throw new Error(
+      `--since (${formatLocalDateTime(since)}) must be before --until (${formatLocalDateTime(until)})`,
+    );
+  }
+}
+
+export function formatLocalDateTime(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  const seconds = String(date.getSeconds()).padStart(2, "0");
+
+  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
 }
 
 export function loadConfig(configPath: string): Config {

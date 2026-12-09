@@ -4,9 +4,11 @@ import { parseArgs } from "node:util";
 
 import {
   asBoolean,
+  assertRangeOrder,
   asString,
   DAY_MS,
   filterRepos,
+  formatLocalDateTime,
   getRemoteUrl,
   getRepoRoot,
   git,
@@ -31,8 +33,10 @@ Usage:
 Options:
   -c, --config <path>          Path to config JSON. Defaults to ./weekly-git-agent-setup.json
   -d, --days <number>          Number of trailing days. Defaults to config.defaultDays or 7
-      --since <date>           Start date/time. Example: 2026-05-20 or 2026-05-20T00:00:00Z
-      --until <date>           End date/time. Defaults to now
+      --since <date>           Start date/time. Example: 2026-05-20 or 2026-05-20T00:00:00Z.
+                               A date without a time is local midnight
+      --until <date>           End date/time. Defaults to now. A date without a time
+                               includes that whole day
   -a, --author <regex>         Author filter, case insensitive extended regex.
                                Example: "me@example.com|My Name"
                                Repeat the option to match literal names or emails.
@@ -87,7 +91,9 @@ function toMarkdown(payload: Payload): string {
 
   lines.push(`# Git activity`);
   lines.push("");
-  lines.push(`Range: ${payload.range.since} → ${payload.range.until}`);
+  lines.push(
+    `Range: ${formatLocalDateTime(new Date(payload.range.since))} → ${formatLocalDateTime(new Date(payload.range.until))} (local)`,
+  );
   lines.push(
     `Total: ${payload.totals.commits} commits across ${payload.totals.repositories} repositories`,
   );
@@ -237,18 +243,26 @@ async function main() {
   const config = loadConfig(configPath);
 
   const until = asString(values.until)
-    ? parseDate(asString(values.until)!, "until")
+    ? parseDate(asString(values.until)!, "until", { endOfDay: true })
     : new Date();
 
-  const days = Number(asString(values.days) ?? config.defaultDays ?? 7);
+  const sinceValue = asString(values.since);
+  let days: number | undefined;
+  let since: Date;
 
-  if (!Number.isFinite(days) || days < 1) {
-    throw new Error(`Invalid --days value: ${values.days}`);
+  if (sinceValue) {
+    since = parseDate(sinceValue, "since");
+  } else {
+    days = Number(asString(values.days) ?? config.defaultDays ?? 7);
+
+    if (!Number.isFinite(days) || days < 1) {
+      throw new Error(`Invalid --days value: ${values.days}`);
+    }
+
+    since = new Date(until.getTime() - days * DAY_MS);
   }
 
-  const since = asString(values.since)
-    ? parseDate(asString(values.since)!, "since")
-    : new Date(until.getTime() - days * DAY_MS);
+  assertRangeOrder(since, until);
 
   const requestedRepoSet = resolveRequestedRepoSet(asString(values.repos));
 
@@ -335,7 +349,7 @@ async function main() {
     range: {
       since: since.toISOString(),
       until: until.toISOString(),
-      days,
+      ...(days !== undefined ? { days } : {}),
     },
     filters: globalFilters,
     totals: {

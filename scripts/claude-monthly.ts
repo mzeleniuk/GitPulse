@@ -5,8 +5,10 @@ import { parseArgs } from "node:util";
 import { aggregateRepoAttributionStats } from "./claude-attribution";
 import {
   asBoolean,
+  assertRangeOrder,
   asString,
   filterRepos,
+  formatLocalDateTime,
   getRepoRoot,
   git,
   loadConfig,
@@ -28,8 +30,10 @@ Usage:
 
 Options:
   -c, --config <path>          Path to config JSON. Defaults to ./weekly-git-agent-setup.json
-      --since <date>           Start date/time. Defaults to start of current month (local)
-      --until <date>           End date/time. Defaults to now
+      --since <date>           Start date/time. Defaults to start of current month (local).
+                               A date without a time (2026-07-01) is local midnight
+      --until <date>           End date/time. Defaults to now. A date without a time
+                               (2026-07-27) includes that whole day
   -a, --author <regex>         Author filter, case insensitive extended regex.
                                Example: "me@example.com|My Name"
                                Repeat the option to match literal names or emails.
@@ -56,17 +60,6 @@ Examples:
 
 function startOfCurrentMonth(reference: Date): Date {
   return new Date(reference.getFullYear(), reference.getMonth(), 1, 0, 0, 0, 0);
-}
-
-function formatLocalDateTime(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  const seconds = String(date.getSeconds()).padStart(2, "0");
-
-  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
 }
 
 type RepoAttributionResult = {
@@ -198,12 +191,14 @@ async function main() {
   const config = loadConfig(configPath);
 
   const until = asString(values.until)
-    ? parseDate(asString(values.until)!, "until")
+    ? parseDate(asString(values.until)!, "until", { endOfDay: true })
     : new Date();
 
   const since = asString(values.since)
     ? parseDate(asString(values.since)!, "since")
-    : startOfCurrentMonth(until);
+    : startOfCurrentMonth(new Date(until.getTime() - 1));
+
+  assertRangeOrder(since, until);
 
   const requestedRepoSet = resolveRequestedRepoSet(asString(values.repos));
 
