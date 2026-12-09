@@ -1,6 +1,6 @@
 {
   "name": "git-pulse",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "description": "CLI for summarizing weekly Git activity across multiple repositories.",
   "private": true,
   "main": "index.js",

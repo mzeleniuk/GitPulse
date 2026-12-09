@@ -280,6 +280,10 @@ async function main() {
   }
 
   console.log(formatReport(since, until, results));
+
+  if (results.some((result) => result.error)) {
+    process.exitCode = 2;
+  }
 }
 
 main().catch((error) => {

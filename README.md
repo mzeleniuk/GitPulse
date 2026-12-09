@@ -29,6 +29,14 @@ npm run weekly -- --days 7
 
 Useful options: `--author`, `--repos`, `--since`, `--until`, `--json`, `--fetch`, `--max`, `--bodies`, `--merges`, `--no-merges`, `--all-branches`, and `--no-all-branches`. `--include-merges` is an alias for `--merges`, and `--current-branch` is an alias for `--no-all-branches`.
 
+## Exit codes
+
+| Code | Meaning                                                                                              |
+| ---- | ---------------------------------------------------------------------------------------------------- |
+| 0    | The command finished and every repository was processed.                                             |
+| 1    | A fatal error stopped the command, for example a missing or invalid config.                          |
+| 2    | The command printed the full report, but at least one repository failed, for example a missing path. |
+
 ## Option precedence
 
 Each filter resolves in this order, and the first value that is set wins. A value of `false` counts as set.

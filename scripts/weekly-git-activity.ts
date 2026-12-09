@@ -376,6 +376,10 @@ async function main() {
   } else {
     console.log(toMarkdown(payload));
   }
+
+  if (results.some((result) => result.error)) {
+    process.exitCode = 2;
+  }
 }
 
 main().catch((error) => {
