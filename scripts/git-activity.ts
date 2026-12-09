@@ -40,7 +40,15 @@ export function normalizeAuthorFilter(
     .filter(Boolean)
     .map(escapeRegex);
 
-  return authors.length ? authors.join("\\|") : undefined;
+  return authors.length ? authors.join("|") : undefined;
+}
+
+// One --author value is an extended regex. Repeated values are literal.
+export function resolveCliAuthor(
+  values: string[] | undefined,
+): string | undefined {
+  if (!values?.length) return undefined;
+  return normalizeAuthorFilter(values.length === 1 ? values[0] : values);
 }
 
 export function expandPath(input: string): string {
@@ -216,7 +224,11 @@ export async function readCommits(options: {
   }
 
   if (options.author?.trim()) {
-    args.push(`--author=${options.author.trim()}`);
+    args.push(
+      "--extended-regexp",
+      "--regexp-ignore-case",
+      `--author=${options.author.trim()}`,
+    );
   }
 
   const output = await git(options.repoPath, args);

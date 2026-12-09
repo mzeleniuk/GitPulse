@@ -13,6 +13,7 @@ import {
   normalizeAuthorFilter,
   parseDate,
   readCommits,
+  resolveCliAuthor,
   resolveConfigPath,
   resolveRequestedRepoSet,
 } from "./git-activity";
@@ -27,7 +28,9 @@ Options:
   -c, --config <path>          Path to config JSON. Defaults to ./weekly-git-agent-setup.json
       --since <date>           Start date/time. Defaults to start of current month (local)
       --until <date>           End date/time. Defaults to now
-  -a, --author <regex>         Git author regex. Example: "me@example.com|My Name"
+  -a, --author <regex>         Author filter, case insensitive extended regex.
+                               Example: "me@example.com|My Name"
+                               Repeat the option to match literal names or emails.
   -r, --repos <names>          Comma-separated repo names to include. Example: app,api
       --include-merges         Include merge commits
       --current-branch         Only inspect the current checked-out branch
@@ -37,6 +40,7 @@ Options:
 
 Examples:
   npm run claude-monthly
+  npm run claude-monthly -- --author "me@example.com|My Name"
   npm run claude-monthly -- --repos my-frontend-app,my-backend-api
   npm run claude-monthly -- --since 2026-07-01 --until 2026-07-27
 `);
@@ -140,6 +144,7 @@ async function main() {
       author: {
         type: "string",
         short: "a",
+        multiple: true,
       },
       repos: {
         type: "string",
@@ -183,7 +188,8 @@ async function main() {
   const requestedRepoSet = resolveRequestedRepoSet(asString(values.repos));
 
   const author =
-    asString(values.author) || normalizeAuthorFilter(config.defaultAuthor);
+    resolveCliAuthor(values.author) ||
+    normalizeAuthorFilter(config.defaultAuthor);
 
   const includeMergeCommits =
     asBoolean(values["include-merges"]) || config.includeMergeCommits === true;

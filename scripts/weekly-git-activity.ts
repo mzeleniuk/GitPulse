@@ -14,6 +14,7 @@ import {
   normalizeAuthorFilter,
   parseDate,
   readCommits,
+  resolveCliAuthor,
   resolveConfigPath,
   resolveRequestedRepoSet,
 } from "./git-activity";
@@ -29,7 +30,9 @@ Options:
   -d, --days <number>          Number of trailing days. Defaults to config.defaultDays or 7
       --since <date>           Start date/time. Example: 2026-05-20 or 2026-05-20T00:00:00Z
       --until <date>           End date/time. Defaults to now
-  -a, --author <regex>         Git author regex. Example: "me@example.com|My Name"
+  -a, --author <regex>         Author filter, case insensitive extended regex.
+                               Example: "me@example.com|My Name"
+                               Repeat the option to match literal names or emails.
   -r, --repos <names>          Comma-separated repo names to include. Example: app,api
       --include-merges         Include merge commits
       --current-branch         Only inspect the current checked-out branch
@@ -41,6 +44,7 @@ Options:
 Examples:
   npm run weekly -- --days 7
   npm run weekly -- --days 7 --author "me@example.com|My Name"
+  npm run weekly -- --author "me+git@example.com" --author "My Name (Work)"
   npm run weekly -- --since 2026-05-20 --until 2026-05-27
   npm run weekly -- --repos my-frontend-app,my-backend-api
   npm run weekly -- --days 7 --fetch
@@ -143,6 +147,7 @@ async function main() {
       author: {
         type: "string",
         short: "a",
+        multiple: true,
       },
       repos: {
         type: "string",
@@ -198,7 +203,8 @@ async function main() {
   const requestedRepoSet = resolveRequestedRepoSet(asString(values.repos));
 
   const author =
-    asString(values.author) || normalizeAuthorFilter(config.defaultAuthor);
+    resolveCliAuthor(values.author) ||
+    normalizeAuthorFilter(config.defaultAuthor);
 
   const includeMergeCommits =
     asBoolean(values["include-merges"]) || config.includeMergeCommits === true;
