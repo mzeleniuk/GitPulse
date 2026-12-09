@@ -7,11 +7,11 @@ import {
   assertRangeOrder,
   asString,
   DAY_MS,
+  fetchRepo,
   filterRepos,
   formatLocalDateTime,
   getRemoteUrl,
   getRepoRoot,
-  git,
   loadConfig,
   parseDate,
   parseMaxCommits,
@@ -126,6 +126,11 @@ function toMarkdown(payload: Payload): string {
       lines.push(`Error: ${repo.error}`);
       lines.push("");
       continue;
+    }
+
+    for (const warning of repo.warnings ?? []) {
+      lines.push(`Warning: ${warning}`);
+      lines.push("");
     }
 
     if (repo.filters && !sameFilters(repo.filters, payload.filters)) {
@@ -298,10 +303,16 @@ async function main() {
   for (const repo of repos) {
     try {
       const repoRoot = await getRepoRoot(repo.path);
+      const warnings: string[] = [];
 
       if (shouldFetch) {
         console.error(`[${repo.name}] Fetching...`);
-        await git(repoRoot, ["fetch", "--all", "--prune"], true);
+        const fetchWarning = await fetchRepo(repoRoot);
+
+        if (fetchWarning) {
+          warnings.push(fetchWarning);
+          console.error(`[${repo.name}] Warning: ${fetchWarning}`);
+        }
       }
 
       const filters = resolveFilters({ cli: cliFilters, config, repo });
@@ -330,6 +341,7 @@ async function main() {
         commitCount: commits.length,
         commits,
         filters,
+        ...(warnings.length ? { warnings } : {}),
         ...(remoteUrl !== undefined ? { remoteUrl } : {}),
         ...(truncated ? { truncated } : {}),
       });

@@ -231,26 +231,61 @@ export function normalizeRepo(repo: RepoInput): Repo {
 export async function git(
   repoPath: string,
   args: string[],
-  allowFailure = false,
+  options: { allowFailure?: boolean; timeoutMs?: number } = {},
 ): Promise<string> {
   try {
     const result = await execFile("git", ["-C", repoPath, ...args], {
       encoding: "utf8",
       maxBuffer: 50 * 1024 * 1024,
+      env: {
+        ...process.env,
+        GIT_TERMINAL_PROMPT: "0",
+        GIT_OPTIONAL_LOCKS: "0",
+      },
+      ...(options.timeoutMs !== undefined
+        ? { timeout: options.timeoutMs }
+        : {}),
     });
 
     return result.stdout;
   } catch (error: any) {
-    if (allowFailure) {
+    if (options.allowFailure) {
       return error?.stdout || "";
     }
 
     const stderr = error?.stderr ? String(error.stderr) : "";
     const stdout = error?.stdout ? String(error.stdout) : "";
+    const timedOut =
+      options.timeoutMs !== undefined && error?.killed === true
+        ? `timed out after ${options.timeoutMs / 1000} seconds\n`
+        : "";
 
     throw new Error(
-      `git -C ${repoPath} ${args.join(" ")} failed\n${stderr || stdout}`,
+      `git -C ${repoPath} ${args.join(" ")} failed\n${timedOut}${stderr || stdout}`,
     );
+  }
+}
+
+export const FETCH_TIMEOUT_MS = 60_000;
+
+// Runs git fetch and returns a warning instead of throwing, so the report is
+// still built from local data when the fetch fails.
+export async function fetchRepo(repoPath: string): Promise<string | undefined> {
+  try {
+    await git(repoPath, ["fetch", "--all", "--prune"], {
+      timeoutMs: FETCH_TIMEOUT_MS,
+    });
+
+    return undefined;
+  } catch (error: any) {
+    const message = error?.message ? String(error.message) : String(error);
+    const detail = message
+      .split("\n")
+      .slice(1)
+      .map((line) => line.trim())
+      .find(Boolean);
+
+    return `git fetch failed: ${detail || "no error output"}`;
   }
 }
 
@@ -265,11 +300,9 @@ export async function getRepoRoot(repoPath: string): Promise<string> {
 export async function getRemoteUrl(
   repoPath: string,
 ): Promise<string | undefined> {
-  const remote = await git(
-    repoPath,
-    ["config", "--get", "remote.origin.url"],
-    true,
-  );
+  const remote = await git(repoPath, ["config", "--get", "remote.origin.url"], {
+    allowFailure: true,
+  });
 
   return remote.trim() || undefined;
 }

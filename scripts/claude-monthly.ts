@@ -7,10 +7,10 @@ import {
   asBoolean,
   assertRangeOrder,
   asString,
+  fetchRepo,
   filterRepos,
   formatLocalDateTime,
   getRepoRoot,
-  git,
   loadConfig,
   parseDate,
   parseMaxCommits,
@@ -67,6 +67,7 @@ type RepoAttributionResult = {
   error?: string;
   stats?: ReturnType<typeof aggregateRepoAttributionStats>;
   truncated?: boolean;
+  warnings?: string[];
 };
 
 function formatReport(
@@ -89,6 +90,10 @@ function formatReport(
       lines.push(`Error: ${result.error}`);
       lines.push("");
       continue;
+    }
+
+    for (const warning of result.warnings ?? []) {
+      lines.push(`Warning: ${warning}`);
     }
 
     const stats = result.stats!;
@@ -231,10 +236,16 @@ async function main() {
   for (const repo of repos) {
     try {
       const repoRoot = await getRepoRoot(repo.path);
+      const warnings: string[] = [];
 
       if (shouldFetch) {
         console.error(`[${repo.name}] Fetching...`);
-        await git(repoRoot, ["fetch", "--all", "--prune"], true);
+        const fetchWarning = await fetchRepo(repoRoot);
+
+        if (fetchWarning) {
+          warnings.push(fetchWarning);
+          console.error(`[${repo.name}] Warning: ${fetchWarning}`);
+        }
       }
 
       const filters = resolveFilters({ cli: cliFilters, config, repo });
@@ -257,6 +268,7 @@ async function main() {
       results.push({
         name: repo.name,
         stats: aggregateRepoAttributionStats(commits),
+        ...(warnings.length ? { warnings } : {}),
         ...(truncated ? { truncated } : {}),
       });
     } catch (error: any) {

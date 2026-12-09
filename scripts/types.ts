@@ -82,4 +82,5 @@ export type RepoResult = {
   path: string;
   remoteUrl?: string;
   truncated?: boolean;
+  warnings?: string[];
 };
