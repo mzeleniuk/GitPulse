@@ -27,6 +27,12 @@ export type Config = {
   repositories: RepoInput[];
 };
 
+export type Filters = {
+  allBranches: boolean;
+  author?: string;
+  includeMergeCommits: boolean;
+};
+
 export type ModelAttributionStat = {
   count: number;
   model: string;
@@ -34,11 +40,7 @@ export type ModelAttributionStat = {
 };
 
 export type Payload = {
-  filters: {
-    allBranches: boolean;
-    author?: string;
-    includeMergeCommits: boolean;
-  };
+  filters: Filters;
   generatedAt: string;
   range: { days?: number; since: string; until: string };
   repositories: RepoResult[];
@@ -47,7 +49,7 @@ export type Payload = {
 
 export type Repo = {
   allBranches?: boolean;
-  author?: string;
+  author?: string | string[];
   includeMergeCommits?: boolean;
   name: string;
   path: string;
@@ -65,7 +67,7 @@ export type RepoInput =
   | string
   | {
       allBranches?: boolean;
-      author?: string;
+      author?: string | string[];
       includeMergeCommits?: boolean;
       name?: string;
       path: string;
@@ -75,6 +77,7 @@ export type RepoResult = {
   commitCount: number;
   commits: Commit[];
   error?: string;
+  filters?: Filters;
   name: string;
   path: string;
   remoteUrl?: string;

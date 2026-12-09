@@ -11,14 +11,15 @@ import {
   getRepoRoot,
   git,
   loadConfig,
-  normalizeAuthorFilter,
   parseDate,
   readCommits,
   resolveCliAuthor,
+  resolveCliToggle,
   resolveConfigPath,
+  resolveFilters,
   resolveRequestedRepoSet,
 } from "./git-activity";
-import { Payload, RepoResult } from "./types";
+import { Filters, Payload, RepoResult } from "./types";
 
 function showHelp() {
   console.log(`
@@ -34,8 +35,12 @@ Options:
                                Example: "me@example.com|My Name"
                                Repeat the option to match literal names or emails.
   -r, --repos <names>          Comma-separated repo names to include. Example: app,api
-      --include-merges         Include merge commits
-      --current-branch         Only inspect the current checked-out branch
+      --merges, --no-merges    Include or exclude merge commits. Overrides the config
+                               (--include-merges is an alias for --merges)
+      --all-branches, --no-all-branches
+                               Read all local and remote branches or only the current
+                               branch. Overrides the config
+                               (--current-branch is an alias for --no-all-branches)
       --bodies                 Include full commit bodies
       --fetch                  Run git fetch --all --prune before reading logs
       --json                   Output JSON instead of Markdown
@@ -49,6 +54,27 @@ Examples:
   npm run weekly -- --repos my-frontend-app,my-backend-api
   npm run weekly -- --days 7 --fetch
 `);
+}
+
+function describeFilters(filters: Filters): string {
+  const parts = [
+    `merge commits ${filters.includeMergeCommits ? "included" : "excluded"}`,
+    filters.allBranches ? "all local refs" : "current branch only",
+  ];
+
+  if (filters.author) {
+    parts.push(`author \`${filters.author}\``);
+  }
+
+  return parts.join(", ");
+}
+
+function sameFilters(a: Filters, b: Filters): boolean {
+  return (
+    a.allBranches === b.allBranches &&
+    a.includeMergeCommits === b.includeMergeCommits &&
+    a.author === b.author
+  );
 }
 
 function toMarkdown(payload: Payload): string {
@@ -87,6 +113,11 @@ function toMarkdown(payload: Payload): string {
       lines.push(`Error: ${repo.error}`);
       lines.push("");
       continue;
+    }
+
+    if (repo.filters && !sameFilters(repo.filters, payload.filters)) {
+      lines.push(`Filters: ${describeFilters(repo.filters)}`);
+      lines.push("");
     }
 
     if (repo.commitCount === 0) {
@@ -129,6 +160,7 @@ function toMarkdown(payload: Payload): string {
 
 async function main() {
   const { values } = parseArgs({
+    allowNegative: true,
     options: {
       config: {
         type: "string",
@@ -153,7 +185,13 @@ async function main() {
         type: "string",
         short: "r",
       },
+      merges: {
+        type: "boolean",
+      },
       "include-merges": {
+        type: "boolean",
+      },
+      "all-branches": {
         type: "boolean",
       },
       "current-branch": {
@@ -202,16 +240,25 @@ async function main() {
 
   const requestedRepoSet = resolveRequestedRepoSet(asString(values.repos));
 
-  const author =
-    resolveCliAuthor(values.author) ||
-    normalizeAuthorFilter(config.defaultAuthor);
+  const cliFilters = {
+    includeMergeCommits: resolveCliToggle("merge commits", [
+      { flag: "--merges", value: values.merges },
+      { flag: "--include-merges", value: values["include-merges"] },
+    ]),
+    allBranches: resolveCliToggle("branch scope", [
+      { flag: "--all-branches", value: values["all-branches"] },
+      {
+        flag: "--current-branch",
+        value:
+          values["current-branch"] === undefined
+            ? undefined
+            : !values["current-branch"],
+      },
+    ]),
+    author: resolveCliAuthor(values.author),
+  };
 
-  const includeMergeCommits =
-    asBoolean(values["include-merges"]) || config.includeMergeCommits === true;
-
-  const allBranches = asBoolean(values["current-branch"])
-    ? false
-    : config.allBranches !== false;
+  const globalFilters = resolveFilters({ cli: cliFilters, config });
 
   const includeBodies = asBoolean(values.bodies);
   const maxCommits = Number(asString(values.max) ?? 500);
@@ -231,21 +278,18 @@ async function main() {
         await git(repoRoot, ["fetch", "--all", "--prune"], true);
       }
 
-      const repoAuthor = author || repo.author;
-      const repoIncludeMergeCommits =
-        repo.includeMergeCommits || includeMergeCommits;
-      const repoAllBranches = repo.allBranches || allBranches;
+      const filters = resolveFilters({ cli: cliFilters, config, repo });
       const remoteUrl = await getRemoteUrl(repoRoot);
 
       const commits = await readCommits({
         repoPath: repoRoot,
         since,
         until,
-        includeMergeCommits: repoIncludeMergeCommits,
-        allBranches: repoAllBranches,
+        includeMergeCommits: filters.includeMergeCommits,
+        allBranches: filters.allBranches,
         includeBodies,
         maxCommits,
-        ...(repoAuthor !== undefined ? { author: repoAuthor } : {}),
+        ...(filters.author !== undefined ? { author: filters.author } : {}),
       });
 
       totalCommits += commits.length;
@@ -255,6 +299,7 @@ async function main() {
         path: repoRoot,
         commitCount: commits.length,
         commits,
+        filters,
         ...(remoteUrl !== undefined ? { remoteUrl } : {}),
       });
     } catch (error: any) {
@@ -275,11 +320,7 @@ async function main() {
       until: until.toISOString(),
       days,
     },
-    filters: {
-      includeMergeCommits,
-      allBranches,
-      ...(author !== undefined ? { author } : {}),
-    },
+    filters: globalFilters,
     totals: {
       repositories: results.length,
       commits: totalCommits,

@@ -27,10 +27,23 @@ Create `weekly-git-agent-setup.json` in the project root. You can copy the examp
 npm run weekly -- --days 7
 ```
 
-Useful options: `--author`, `--repos`, `--since`, `--until`, `--json`, `--fetch`, and `--bodies`.
+Useful options: `--author`, `--repos`, `--since`, `--until`, `--json`, `--fetch`, `--bodies`, `--merges`, `--no-merges`, `--all-branches`, and `--no-all-branches`. `--include-merges` is an alias for `--merges`, and `--current-branch` is an alias for `--no-all-branches`.
+
+## Option precedence
+
+Each filter resolves in this order, and the first value that is set wins. A value of `false` counts as set.
+
+| Priority | Source                         | `allBranches`                                             | `includeMergeCommits`                         | Author           |
+| -------- | ------------------------------ | --------------------------------------------------------- | --------------------------------------------- | ---------------- |
+| 1        | CLI flag                       | `--all-branches`, `--no-all-branches`, `--current-branch` | `--merges`, `--no-merges`, `--include-merges` | `--author`       |
+| 2        | Repository entry in the config | `allBranches`                                             | `includeMergeCommits`                         | `author`         |
+| 3        | Global config                  | `allBranches`                                             | `includeMergeCommits`                         | `defaultAuthor`  |
+| 4        | Built-in default               | `true`                                                    | `false`                                       | No author filter |
+
+The JSON output lists the filters of each repository under `repositories[].filters`. The Markdown output prints a `Filters:` line for a repository only when its filters differ from the global ones.
 
 ## Author filter
 
 `--author` is a case insensitive POSIX extended regular expression, so `--author "me@example.com|My Name"` matches either author. Repeat the option to match literal names or emails without escaping: `--author "me+git@example.com" --author "My Name (Work)"`.
 
-Entries in the `defaultAuthor` array are always literal. A `defaultAuthor` string and a repository `author` string are regular expressions.
+Entries in the `defaultAuthor` array are always literal. A `defaultAuthor` string and a repository `author` string are regular expressions. A repository `author` accepts a string or an array, like `defaultAuthor`.

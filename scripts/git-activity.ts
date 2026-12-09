@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import { Commit, Config, Repo, RepoInput } from "./types";
+import { Commit, Config, Filters, Repo, RepoInput } from "./types";
 
 const execFile = promisify(execFileCallback);
 
@@ -25,7 +25,7 @@ function escapeRegex(value: string): string {
 }
 
 export function normalizeAuthorFilter(
-  value: Config["defaultAuthor"],
+  value: Config["defaultAuthor"] | undefined,
 ): string | undefined {
   if (typeof value === "string") {
     return value.trim() || undefined;
@@ -49,6 +49,57 @@ export function resolveCliAuthor(
 ): string | undefined {
   if (!values?.length) return undefined;
   return normalizeAuthorFilter(values.length === 1 ? values[0] : values);
+}
+
+// Reads one boolean setting that has a negatable flag and an alias, such as
+// --merges, --no-merges and --include-merges. Returns undefined when unset.
+export function resolveCliToggle(
+  name: string,
+  values: { flag: string; value: boolean | undefined }[],
+): boolean | undefined {
+  const given = values.filter(({ value }) => value !== undefined);
+  const first = given[0];
+
+  if (!first) return undefined;
+
+  const conflict = given.find(({ value }) => value !== first.value);
+
+  if (conflict) {
+    throw new Error(
+      `Conflicting options for ${name}: ${first.flag} and ${conflict.flag}`,
+    );
+  }
+
+  return first.value;
+}
+
+// Precedence for every option: CLI flag, repository config, global config,
+// built-in default. Pass no repo to get the global filters.
+export function resolveFilters(options: {
+  cli: {
+    allBranches: boolean | undefined;
+    author: string | undefined;
+    includeMergeCommits: boolean | undefined;
+  };
+  config: Config;
+  repo?: Repo;
+}): Filters {
+  const { cli, config, repo } = options;
+  const author =
+    cli.author ??
+    normalizeAuthorFilter(repo?.author) ??
+    normalizeAuthorFilter(config.defaultAuthor);
+
+  return {
+    allBranches:
+      cli.allBranches ?? repo?.allBranches ?? config.allBranches ?? true,
+    includeMergeCommits:
+      cli.includeMergeCommits ??
+      repo?.includeMergeCommits ??
+      config.includeMergeCommits ??
+      false,
+    ...(author !== undefined ? { author } : {}),
+  };
 }
 
 export function expandPath(input: string): string {
