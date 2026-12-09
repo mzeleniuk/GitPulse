@@ -1,4 +1,8 @@
 {
+  "allBranches": true,
+  "defaultAuthor": ["John Doe <john.doe@example.com>"],
+  "defaultDays": 7,
+  "includeMergeCommits": false,
   "repositories": [
     "~/code/my-frontend-app",
     "~/code/my-backend-api",
@@ -6,11 +10,5 @@
       "name": "shared-components",
       "path": "~/work/shared-components"
     }
-  ],
-  "defaultDays": 7,
-  "defaultAuthor": [
-    "John Doe <john.doe@example.com>"
-  ],
-  "includeMergeCommits": false,
-  "allBranches": false
+  ]
 }

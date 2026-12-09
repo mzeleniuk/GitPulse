@@ -39,7 +39,7 @@ Options:
                                (--include-merges is an alias for --merges)
       --all-branches, --no-all-branches
                                Read all local and remote branches or only the current
-                               branch. Overrides the config
+                               branch. Defaults to all branches. Overrides the config
                                (--current-branch is an alias for --no-all-branches)
       --bodies                 Include full commit bodies
       --fetch                  Run git fetch --all --prune before reading logs
@@ -59,7 +59,7 @@ Examples:
 function describeFilters(filters: Filters): string {
   const parts = [
     `merge commits ${filters.includeMergeCommits ? "included" : "excluded"}`,
-    filters.allBranches ? "all local refs" : "current branch only",
+    filters.allBranches ? "local and remote branches" : "current branch only",
   ];
 
   if (filters.author) {
@@ -99,7 +99,9 @@ function toMarkdown(payload: Payload): string {
 
   lines.push(
     `Branches: ${
-      payload.filters.allBranches ? "all local refs" : "current branch only"
+      payload.filters.allBranches
+        ? "local and remote branches"
+        : "current branch only"
     }`,
   );
 

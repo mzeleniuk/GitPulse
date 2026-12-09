@@ -271,7 +271,7 @@ export async function readCommits(options: {
   }
 
   if (options.allBranches) {
-    args.push("--all");
+    args.push("--branches", "--remotes");
   }
 
   if (options.author?.trim()) {

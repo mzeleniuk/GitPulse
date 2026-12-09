@@ -37,7 +37,7 @@ Options:
                                (--include-merges is an alias for --merges)
       --all-branches, --no-all-branches
                                Read all local and remote branches or only the current
-                               branch. Overrides the config
+                               branch. Defaults to all branches. Overrides the config
                                (--current-branch is an alias for --no-all-branches)
       --fetch                  Run git fetch --all --prune before reading logs
       --max <number>           Maximum commits per repository. Defaults to 5000

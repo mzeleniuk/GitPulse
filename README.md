@@ -17,7 +17,7 @@ Create `weekly-git-agent-setup.json` in the project root. You can copy the examp
   ],
   "defaultDays": 7,
   "includeMergeCommits": false,
-  "allBranches": false
+  "allBranches": true
 }
 ```
 
