@@ -103,12 +103,12 @@ export function resolveFilters(options: {
   };
 }
 
-// Precedence: CLI flag, then config. --no-emails sets the CLI value to true.
+// Precedence: CLI flag, then config. --no-emails sets the CLI value to true and --emails sets it to false, so false must count as set.
 export function resolveRedactEmails(
   cli: boolean | undefined,
   config: Config,
 ): boolean {
-  return cli || config.redactEmails || false;
+  return cli ?? config.redactEmails ?? false;
 }
 
 // An angle-bracketed address, such as in "Signed-off-by: Name <a@b.c>".

@@ -68,3 +68,15 @@ The JSON output lists the filters of each repository under `repositories[].filte
 `--author` is a case insensitive POSIX extended regular expression, so `--author "me@example.com|My Name"` matches either author. Repeat the option to match literal names or emails without escaping: `--author "me+git@example.com" --author "My Name (Work)"`.
 
 Entries in the `defaultAuthor` array are always literal. A `defaultAuthor` string and a repository `author` string are regular expressions. A repository `author` accepts a string or an array, like `defaultAuthor`.
+
+## Tests
+
+```bash
+npm test
+```
+
+The suite uses the built-in `node:test` runner and needs no dependency beyond `npm ci`. Run one file with `node --import tsx --test test/cli.test.ts`.
+
+Tests that need Git create a temporary repository with fixed authors and dates, and delete it when the run ends. They ignore your Git config and never read `weekly-git-agent-setup.json`. The CLI tests start both scripts with an explicit `--config` pointing at a temporary file.
+
+Run the typecheck with `npx tsc --noEmit -p .`.

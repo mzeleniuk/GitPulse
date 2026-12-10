@@ -65,7 +65,7 @@ function startOfCurrentMonth(reference: Date): Date {
   return new Date(reference.getFullYear(), reference.getMonth(), 1, 0, 0, 0, 0);
 }
 
-type RepoAttributionResult = {
+export type RepoAttributionResult = {
   name: string;
   error?: string;
   stats?: ReturnType<typeof aggregateRepoAttributionStats>;
@@ -73,7 +73,7 @@ type RepoAttributionResult = {
   warnings?: string[];
 };
 
-function formatReport(
+export function formatReport(
   since: Date,
   until: Date,
   results: RepoAttributionResult[],
@@ -297,7 +297,9 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  });
+}

@@ -93,7 +93,7 @@ function sameFilters(a: Filters, b: Filters): boolean {
   );
 }
 
-function toMarkdown(payload: Payload): string {
+export function toMarkdown(payload: Payload): string {
   const lines: string[] = [];
 
   lines.push(`# Git activity`);
@@ -398,7 +398,9 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  });
+}
