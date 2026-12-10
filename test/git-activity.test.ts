@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { assertRangeOrder, parseDate } from "../scripts/git-activity";
+import {
+  assertRangeOrder,
+  fenceCodeBlock,
+  parseDate,
+} from "../scripts/git-activity";
 
 test("date-only since is local midnight", () => {
   assert.equal(
@@ -53,4 +57,16 @@ test("since must be before until", () => {
   assert.throws(() => assertRangeOrder(since, until), /must be before/);
   assert.throws(() => assertRangeOrder(since, since), /must be before/);
   assert.doesNotThrow(() => assertRangeOrder(until, since));
+});
+
+test("fenceCodeBlock uses four backticks by default", () => {
+  assert.deepEqual(fenceCodeBlock(["- a"]), ["````", "- a", "````"]);
+});
+
+test("fenceCodeBlock outgrows backtick runs in the text", () => {
+  const lines = ["- 2026-05-20 abc # heading ``` and ````` more"];
+  const [open, , close] = fenceCodeBlock(lines);
+
+  assert.equal(open, "``````");
+  assert.equal(close, open);
 });

@@ -7,11 +7,13 @@ import {
   assertRangeOrder,
   asString,
   DAY_MS,
+  fenceCodeBlock,
   fetchRepo,
   filterRepos,
   formatLocalDateTime,
   getRemoteUrl,
   getRepoRoot,
+  LLM_INSTRUCTION,
   loadConfig,
   parseDate,
   parseMaxCommits,
@@ -91,6 +93,12 @@ function toMarkdown(payload: Payload): string {
 
   lines.push(`# Git activity`);
   lines.push("");
+  lines.push("Suggested LLM instruction:");
+  lines.push("");
+  lines.push(LLM_INSTRUCTION);
+  lines.push("");
+  lines.push("---");
+  lines.push("");
   lines.push(
     `Range: ${formatLocalDateTime(new Date(payload.range.since))} → ${formatLocalDateTime(new Date(payload.range.until))} (local)`,
   );
@@ -149,10 +157,12 @@ function toMarkdown(payload: Payload): string {
       lines.push("");
     }
 
+    const commitLines: string[] = [];
+
     for (const commit of repo.commits) {
       const date = commit.date.slice(0, 10);
-      lines.push(
-        `- ${date} \`${commit.shortHash}\` ${commit.subject} — ${commit.authorName}`,
+      commitLines.push(
+        `- ${date} ${commit.shortHash} ${commit.subject} — ${commit.authorName}`,
       );
 
       if (commit.body) {
@@ -162,23 +172,16 @@ function toMarkdown(payload: Payload): string {
           .filter(Boolean);
 
         for (const bodyLine of bodyLines) {
-          lines.push(`  - ${bodyLine}`);
+          commitLines.push(`  - ${bodyLine}`);
         }
       }
     }
 
+    lines.push(...fenceCodeBlock(commitLines));
     lines.push("");
   }
 
-  lines.push("---");
-  lines.push("");
-  lines.push("Suggested LLM instruction:");
-  lines.push("");
-  lines.push(
-    "Summarize the work above into a short weekly update. Group related commits into themes. Focus on completed work, user-visible changes, bug fixes, refactoring, and infrastructure improvements. Do not invent anything not supported by the commits.",
-  );
-
-  return lines.join("\n");
+  return lines.join("\n").trimEnd();
 }
 
 async function main() {
