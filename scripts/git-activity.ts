@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { sanitizeRemoteUrl } from "./remote-url";
 import { Commit, Config, Filters, Repo, RepoInput } from "./types";
 
 const execFile = promisify(execFileCallback);
@@ -304,7 +305,8 @@ export async function getRemoteUrl(
     allowFailure: true,
   });
 
-  return remote.trim() || undefined;
+  const url = remote.trim();
+  return url ? sanitizeRemoteUrl(url) : undefined;
 }
 
 export function parseGitLog(output: string, includeBodies: boolean): Commit[] {
