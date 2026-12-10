@@ -3,6 +3,7 @@
   "defaultAuthor": ["John Doe <john.doe@example.com>"],
   "defaultDays": 7,
   "includeMergeCommits": false,
+  "redactEmails": false,
   "repositories": [
     "~/code/my-frontend-app",
     "~/code/my-backend-api",

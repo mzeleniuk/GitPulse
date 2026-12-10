@@ -103,6 +103,37 @@ export function resolveFilters(options: {
   };
 }
 
+// Precedence: CLI flag, then config. --no-emails sets the CLI value to true.
+export function resolveRedactEmails(
+  cli: boolean | undefined,
+  config: Config,
+): boolean {
+  return cli || config.redactEmails || false;
+}
+
+// An angle-bracketed address, such as in "Signed-off-by: Name <a@b.c>".
+const BRACKETED_EMAIL = /[ \t]*<[^<>\s]*@[^<>\s]*>/g;
+
+// Removes the author email and any bracketed address in the body, such as a
+// Signed-off-by or Co-Authored-By trailer. Run it after anything that needs
+// the email or the trailers, such as author grouping.
+export function redactCommit(commit: Commit): Commit {
+  const { authorEmail: _authorEmail, ...rest } = commit;
+
+  return {
+    ...rest,
+    ...(commit.body !== undefined
+      ? { body: commit.body.replace(BRACKETED_EMAIL, "") }
+      : {}),
+  };
+}
+
+// The author filter can contain an email, so a redacted report omits it.
+export function redactFilters(filters: Filters): Filters {
+  const { author: _author, ...rest } = filters;
+  return rest;
+}
+
 export function parseMaxCommits(
   value: string | undefined,
   defaultValue: number,

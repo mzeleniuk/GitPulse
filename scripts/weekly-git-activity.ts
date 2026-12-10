@@ -21,7 +21,10 @@ import {
   resolveCliAuthor,
   resolveCliToggle,
   resolveConfigPath,
+  redactCommit,
+  redactFilters,
   resolveFilters,
+  resolveRedactEmails,
   resolveRequestedRepoSet,
   truncationMessage,
 } from "./git-activity";
@@ -55,6 +58,8 @@ Options:
                                commits and warns when older ones are cut.
                                Defaults to 500
       --json                   Output JSON instead of Markdown
+      --no-emails              Omit author emails and bracketed addresses in commit
+                               bodies from the output. Overrides config redactEmails
   -h, --help                   Show help
 
 Examples:
@@ -229,6 +234,9 @@ async function main() {
       fetch: {
         type: "boolean",
       },
+      emails: {
+        type: "boolean",
+      },
       json: {
         type: "boolean",
       },
@@ -294,6 +302,11 @@ async function main() {
 
   const globalFilters = resolveFilters({ cli: cliFilters, config });
 
+  const redactEmails = resolveRedactEmails(
+    values.emails === undefined ? undefined : !values.emails,
+    config,
+  );
+
   const includeBodies = asBoolean(values.bodies);
   const maxCommits = parseMaxCommits(asString(values.max), 500);
   const outputJson = asBoolean(values.json);
@@ -342,8 +355,8 @@ async function main() {
         name: repo.name,
         path: repoRoot,
         commitCount: commits.length,
-        commits,
-        filters,
+        commits: redactEmails ? commits.map(redactCommit) : commits,
+        filters: redactEmails ? redactFilters(filters) : filters,
         ...(warnings.length ? { warnings } : {}),
         ...(remoteUrl !== undefined ? { remoteUrl } : {}),
         ...(truncated ? { truncated } : {}),
@@ -366,7 +379,7 @@ async function main() {
       until: until.toISOString(),
       ...(days !== undefined ? { days } : {}),
     },
-    filters: globalFilters,
+    filters: redactEmails ? redactFilters(globalFilters) : globalFilters,
     totals: {
       repositories: results.length,
       commits: totalCommits,

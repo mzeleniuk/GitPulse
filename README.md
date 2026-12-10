@@ -27,7 +27,20 @@ Create `weekly-git-agent-setup.json` in the project root. You can copy the examp
 npm run weekly -- --days 7
 ```
 
-Useful options: `--author`, `--repos`, `--since`, `--until`, `--json`, `--fetch`, `--max`, `--bodies`, `--merges`, `--no-merges`, `--all-branches`, and `--no-all-branches`. `--include-merges` is an alias for `--merges`, and `--current-branch` is an alias for `--no-all-branches`.
+Useful options: `--author`, `--repos`, `--since`, `--until`, `--json`, `--fetch`, `--max`, `--bodies`, `--no-emails`, `--merges`, `--no-merges`, `--all-branches`, and `--no-all-branches`. `--include-merges` is an alias for `--merges`, and `--current-branch` is an alias for `--no-all-branches`.
+
+## Omit author emails
+
+The JSON output contains each author's email, and the monthly report prints `Name <email>` for each author. Pass `--no-emails` or set `"redactEmails": true` in the config to omit them before you share a report or send it to an LLM. The CLI flag wins over the config, so `--emails` turns a config setting off.
+
+With redaction on:
+
+- The JSON commits have no `authorEmail`.
+- The monthly `By author` list prints names only. Authors are still grouped by name and email, so two people with the same name appear on separate lines.
+- Bracketed addresses in commit bodies, such as `Signed-off-by` and `Co-Authored-By` trailers, are removed.
+- The author filter is not echoed in the JSON `filters` or the Markdown header.
+
+The author filter still matches on emails. Subjects and unbracketed text in bodies are not scanned for addresses.
 
 ## Exit codes
 

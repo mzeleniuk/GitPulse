@@ -19,6 +19,7 @@ import {
   resolveCliToggle,
   resolveConfigPath,
   resolveFilters,
+  resolveRedactEmails,
   resolveRequestedRepoSet,
   truncationMessage,
 } from "./git-activity";
@@ -48,6 +49,8 @@ Options:
       --max <number>           Maximum commits per repository. Keeps the most recent
                                commits and warns when older ones are cut.
                                Defaults to 5000
+      --no-emails              Print author names without emails. Overrides config
+                               redactEmails
   -h, --help                   Show help
 
 Examples:
@@ -174,6 +177,9 @@ async function main() {
       "current-branch": {
         type: "boolean",
       },
+      emails: {
+        type: "boolean",
+      },
       fetch: {
         type: "boolean",
       },
@@ -227,6 +233,11 @@ async function main() {
 
   const globalFilters = resolveFilters({ cli: cliFilters, config });
 
+  const redactEmails = resolveRedactEmails(
+    values.emails === undefined ? undefined : !values.emails,
+    config,
+  );
+
   const shouldFetch = asBoolean(values.fetch);
   const maxCommits = parseMaxCommits(asString(values.max), 5000);
 
@@ -267,7 +278,7 @@ async function main() {
 
       results.push({
         name: repo.name,
-        stats: aggregateRepoAttributionStats(commits),
+        stats: aggregateRepoAttributionStats(commits, { redactEmails }),
         ...(warnings.length ? { warnings } : {}),
         ...(truncated ? { truncated } : {}),
       });

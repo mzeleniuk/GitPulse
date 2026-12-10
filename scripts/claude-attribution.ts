@@ -3,10 +3,6 @@ import { ClaudeAttribution, Commit, RepoAttributionStats } from "./types";
 const CLAUDE_CO_AUTHORED_BY =
   /^Co-Authored-By:\s*(.+?)\s*<noreply@anthropic\.com>\s*$/im;
 
-function formatAuthor(commit: Commit): string {
-  return `${commit.authorName} <${commit.authorEmail}>`;
-}
-
 function percent(value: number, total: number): number {
   if (total === 0) return 0;
   return Math.round((value / total) * 1000) / 10;
@@ -23,10 +19,14 @@ export function parseClaudeAttribution(
   return { model: match[1].trim() };
 }
 
+// Authors are grouped by name and email, so two people with the same name stay
+// separate. With redactEmails the output has the name only.
 export function aggregateRepoAttributionStats(
   commits: Commit[],
+  options: { redactEmails?: boolean } = {},
 ): RepoAttributionStats {
   const authorAttributed = new Map<string, number>();
+  const authorNames = new Map<string, string>();
   const authorTotals = new Map<string, number>();
   const modelCounts = new Map<string, number>();
   const totalCommits = commits.length;
@@ -34,7 +34,10 @@ export function aggregateRepoAttributionStats(
   let attributedCommits = 0;
 
   for (const commit of commits) {
-    const author = formatAuthor(commit);
+    const email = commit.authorEmail || "";
+    const author = `${commit.authorName} <${email}>`;
+
+    authorNames.set(author, commit.authorName);
     authorTotals.set(author, (authorTotals.get(author) ?? 0) + 1);
 
     const attribution = parseClaudeAttribution(commit.body);
@@ -65,7 +68,8 @@ export function aggregateRepoAttributionStats(
       const attributed = authorAttributed.get(author) ?? 0;
 
       return {
-        author,
+        author: options.redactEmails ? (authorNames.get(author) ?? "") : author,
+        key: author,
         attributed,
         total,
         percent: percent(attributed, total),
@@ -73,8 +77,9 @@ export function aggregateRepoAttributionStats(
     })
     .sort((left, right) => {
       if (right.total !== left.total) return right.total - left.total;
-      return left.author.localeCompare(right.author);
-    });
+      return left.key.localeCompare(right.key);
+    })
+    .map(({ key: _key, ...stat }) => stat);
 
   return {
     attributedCommits,

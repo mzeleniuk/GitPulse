@@ -10,7 +10,7 @@ export type ClaudeAttribution = {
 };
 
 export type Commit = {
-  authorEmail: string;
+  authorEmail?: string;
   authorName: string;
   body?: string;
   date: string;
@@ -24,6 +24,7 @@ export type Config = {
   defaultAuthor?: string | string[];
   defaultDays?: number;
   includeMergeCommits?: boolean;
+  redactEmails?: boolean;
   repositories: RepoInput[];
 };
 
