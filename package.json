@@ -1,20 +1,33 @@
 {
   "name": "git-pulse",
-  "version": "1.4.2",
-  "description": "CLI for summarizing weekly Git activity across multiple repositories.",
+  "version": "1.4.3",
+  "description": "CLI for reporting Git activity and Claude commit attribution across multiple repositories.",
   "private": true,
-  "main": "index.js",
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:mzeleniuk/GitPulse.git"
+  },
   "engines": {
-    "node": "24.15.0"
+    "node": ">=24.15.0"
   },
   "scripts": {
     "claude-monthly": "tsx scripts/claude-monthly.ts",
     "test": "node --import tsx --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit -p .",
     "weekly": "tsx scripts/weekly-git-activity.ts"
   },
-  "keywords": [],
+  "keywords": [
+    "activity",
+    "attribution",
+    "claude",
+    "cli",
+    "commits",
+    "git-log",
+    "git",
+    "report"
+  ],
   "author": "Mykhailo Zeleniuk",
-  "license": "ISC",
+  "license": "MIT",
   "type": "commonjs",
   "devDependencies": {
     "@types/node": "25.9.1",
