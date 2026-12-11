@@ -21,7 +21,8 @@ Usage:
   npm run weekly -- [options]
 
 Options:
-  -c, --config <path>          Path to config JSON. Defaults to ./weekly-git-agent-setup.json
+  -c, --config <path>          Path to config JSON. Defaults to $GIT_PULSE_CONFIG,
+                               then ./git-pulse.config.json
   -d, --days <number>          Number of trailing days. Defaults to config.defaultDays or 7
       --since <date>           Start date/time. Example: 2026-05-20 or 2026-05-20T00:00:00Z.
                                A date without a time is local midnight

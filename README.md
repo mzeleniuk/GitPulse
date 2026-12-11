@@ -4,7 +4,7 @@ GitPulse is a small TypeScript CLI that summarizes recent Git activity across mu
 
 ## Setup
 
-Create `weekly-git-agent-setup.json` in the project root. You can copy the example file and list the repositories you want to scan.
+Copy `git-pulse.config.example.json` to `git-pulse.config.json` in the project root and list the repositories you want to scan. Git ignores `git-pulse.config.json`, so your repository list stays private.
 
 ```json
 {
@@ -21,12 +21,23 @@ Create `weekly-git-agent-setup.json` in the project root. You can copy the examp
 }
 ```
 
+## Config file location
+
+Both scripts look for the config in this order and use the first match:
+
+1. The `--config <path>` option.
+2. The `GIT_PULSE_CONFIG` environment variable.
+3. The `WEEKLY_GIT_CONFIG` environment variable. It is deprecated.
+4. `./git-pulse.config.json` in the working directory.
+
+`WEEKLY_GIT_CONFIG` still works. When a script uses it, the script prints a one-line notice to stderr. To migrate, rename `WEEKLY_GIT_CONFIG` to `GIT_PULSE_CONFIG`.
+
 ## Config validation
 
 Both scripts check the config before they run. If anything is wrong, the command exits with code 1 and one error that names the config file and lists every problem with its JSON path:
 
 ```
-Invalid config file /home/me/gitpulse/weekly-git-agent-setup.json
+Invalid config file /home/me/git-pulse/git-pulse.config.json
   - defaultDays must be a number of 1 or more, got "seven"
   - repositories[2].path must be a non-empty string
 ```
@@ -99,7 +110,7 @@ npm test
 
 The suite uses the built-in `node:test` runner and needs no dependency beyond `npm ci`. Run one file with `node --import tsx --test test/cli.test.ts`.
 
-Tests that need Git create a temporary repository with fixed authors and dates, and delete it when the run ends. They ignore your Git config and never read `weekly-git-agent-setup.json`. The CLI tests start both scripts with an explicit `--config` pointing at a temporary file.
+Tests that need Git create a temporary repository with fixed authors and dates, and delete it when the run ends. They ignore your Git config and never read your `git-pulse.config.json`. The CLI tests start both scripts with an explicit `--config` pointing at a temporary file.
 
 ## Code style
 

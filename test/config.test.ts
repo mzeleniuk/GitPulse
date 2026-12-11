@@ -107,9 +107,7 @@ test("validateConfig accepts every documented key", () => {
 });
 
 test("validateConfig accepts the example config without warnings", () => {
-  const raw: unknown = JSON.parse(
-    readFileSync(path.resolve(__dirname, "..", "weekly-git-agent-setup.example.json"), "utf8"),
-  );
+  const raw: unknown = JSON.parse(readFileSync(path.resolve(__dirname, "..", "git-pulse.config.example.json"), "utf8"));
 
   assert.deepEqual(validateConfig(raw, CONFIG_PATH).warnings, []);
 });

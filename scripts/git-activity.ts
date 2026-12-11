@@ -385,8 +385,26 @@ export async function readCommits(options: {
   return { commits: commits.slice(1), truncated: true };
 }
 
+export const CONFIG_FILE_NAME = "git-pulse.config.json";
+
+// The lookup order is --config, GIT_PULSE_CONFIG, WEEKLY_GIT_CONFIG, then
+// ./git-pulse.config.json. WEEKLY_GIT_CONFIG is deprecated and prints a
+// one-line notice to stderr.
 export function resolveConfigPath(configArg?: string): string {
-  return expandPath(configArg || process.env.WEEKLY_GIT_CONFIG || "./weekly-git-agent-setup.json");
+  if (configArg) {
+    return expandPath(configArg);
+  }
+
+  if (process.env.GIT_PULSE_CONFIG) {
+    return expandPath(process.env.GIT_PULSE_CONFIG);
+  }
+
+  if (process.env.WEEKLY_GIT_CONFIG) {
+    console.error("Deprecated: the WEEKLY_GIT_CONFIG environment variable is renamed to GIT_PULSE_CONFIG.");
+    return expandPath(process.env.WEEKLY_GIT_CONFIG);
+  }
+
+  return expandPath(`./${CONFIG_FILE_NAME}`);
 }
 
 export function resolveRequestedRepoSet(reposArg?: string): Set<string> | undefined {

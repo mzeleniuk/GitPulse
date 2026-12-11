@@ -12,7 +12,8 @@ Usage:
   npm run claude-monthly -- [options]
 
 Options:
-  -c, --config <path>          Path to config JSON. Defaults to ./weekly-git-agent-setup.json
+  -c, --config <path>          Path to config JSON. Defaults to $GIT_PULSE_CONFIG,
+                               then ./git-pulse.config.json
       --since <date>           Start date/time. Defaults to start of current month (local).
                                A date without a time (2026-07-01) is local midnight
       --until <date>           End date/time. Defaults to now. A date without a time

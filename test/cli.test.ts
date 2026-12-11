@@ -20,7 +20,7 @@ type CliResult = { status: number | null; stderr: string; stdout: string };
 // root so that `--import tsx` resolves, and every call passes --config, so the
 // user's real config file is never read.
 function runCli(script: string, args: string[]): CliResult {
-  const { WEEKLY_GIT_CONFIG: _ignored, ...env } = process.env;
+  const { GIT_PULSE_CONFIG: _ignored, WEEKLY_GIT_CONFIG: _ignoredLegacy, ...env } = process.env;
 
   const result = spawnSync(process.execPath, ["--import", "tsx", path.join(PROJECT_ROOT, "scripts", script), ...args], {
     cwd: PROJECT_ROOT,
