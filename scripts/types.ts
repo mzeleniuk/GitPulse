@@ -9,6 +9,12 @@ export type ClaudeAttribution = {
   model: string;
 };
 
+export type CliFilters = {
+  allBranches: boolean | undefined;
+  author: string | undefined;
+  includeMergeCommits: boolean | undefined;
+};
+
 export type Commit = {
   authorEmail?: string;
   authorName: string;
@@ -64,6 +70,18 @@ export type RepoAttributionStats = {
   totalCommits: number;
 };
 
+export type RepoCommits =
+  | { error: string; name: string; path: string }
+  | {
+      commits: Commit[];
+      filters: Filters;
+      name: string;
+      path: string;
+      remoteUrl?: string;
+      truncated: boolean;
+      warnings: string[];
+    };
+
 export type RepoInput =
   | string
   | {
@@ -84,4 +102,17 @@ export type RepoResult = {
   remoteUrl?: string;
   truncated?: boolean;
   warnings?: string[];
+};
+
+export type RunOptions = {
+  cli: CliFilters;
+  config: Config;
+  days?: number;
+  fetch: boolean;
+  filters: Filters;
+  maxCommits: number;
+  redactEmails: boolean;
+  requestedRepoSet?: Set<string>;
+  since: Date;
+  until: Date;
 };

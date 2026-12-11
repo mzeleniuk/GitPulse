@@ -4,23 +4,19 @@ import { parseArgs } from "node:util";
 
 import { aggregateRepoAttributionStats } from "./claude-attribution";
 import {
+  collectRepoCommits,
+  commonOptions,
+  resolveRunOptions,
+  runCli,
+  setExitCodeForFailures,
+} from "./cli-common";
+import {
   asBoolean,
-  assertRangeOrder,
   asString,
-  fetchRepo,
   filterRepos,
   formatLocalDateTime,
-  getRepoRoot,
   loadConfig,
-  parseDate,
-  parseMaxCommits,
-  readCommits,
-  resolveCliAuthor,
-  resolveCliToggle,
   resolveConfigPath,
-  resolveFilters,
-  resolveRedactEmails,
-  resolveRequestedRepoSet,
   truncationMessage,
 } from "./git-activity";
 
@@ -145,52 +141,7 @@ export function formatReport(
 async function main() {
   const { values } = parseArgs({
     allowNegative: true,
-    options: {
-      config: {
-        type: "string",
-        short: "c",
-      },
-      since: {
-        type: "string",
-      },
-      until: {
-        type: "string",
-      },
-      author: {
-        type: "string",
-        short: "a",
-        multiple: true,
-      },
-      repos: {
-        type: "string",
-        short: "r",
-      },
-      merges: {
-        type: "boolean",
-      },
-      "include-merges": {
-        type: "boolean",
-      },
-      "all-branches": {
-        type: "boolean",
-      },
-      "current-branch": {
-        type: "boolean",
-      },
-      emails: {
-        type: "boolean",
-      },
-      fetch: {
-        type: "boolean",
-      },
-      max: {
-        type: "string",
-      },
-      help: {
-        type: "boolean",
-        short: "h",
-      },
-    },
+    options: commonOptions,
   });
 
   if (asBoolean(values.help)) {
@@ -198,108 +149,40 @@ async function main() {
     return;
   }
 
-  const configPath = resolveConfigPath(asString(values.config));
-  const config = loadConfig(configPath);
+  const config = loadConfig(resolveConfigPath(asString(values.config)));
 
-  const until = asString(values.until)
-    ? parseDate(asString(values.until)!, "until", { endOfDay: true })
-    : new Date();
+  const run = resolveRunOptions(values, config, {
+    defaultRange: (until) => ({
+      since: startOfCurrentMonth(new Date(until.getTime() - 1)),
+    }),
+    maxCommits: 5000,
+  });
 
-  const since = asString(values.since)
-    ? parseDate(asString(values.since)!, "since")
-    : startOfCurrentMonth(new Date(until.getTime() - 1));
-
-  assertRangeOrder(since, until);
-
-  const requestedRepoSet = resolveRequestedRepoSet(asString(values.repos));
-
-  const cliFilters = {
-    includeMergeCommits: resolveCliToggle("merge commits", [
-      { flag: "--merges", value: values.merges },
-      { flag: "--include-merges", value: values["include-merges"] },
-    ]),
-    allBranches: resolveCliToggle("branch scope", [
-      { flag: "--all-branches", value: values["all-branches"] },
-      {
-        flag: "--current-branch",
-        value:
-          values["current-branch"] === undefined
-            ? undefined
-            : !values["current-branch"],
-      },
-    ]),
-    author: resolveCliAuthor(values.author),
-  };
-
-  const globalFilters = resolveFilters({ cli: cliFilters, config });
-
-  const redactEmails = resolveRedactEmails(
-    values.emails === undefined ? undefined : !values.emails,
-    config,
+  const collected = await collectRepoCommits(
+    filterRepos(config, run.requestedRepoSet),
+    run,
+    { includeBodies: true },
   );
 
-  const shouldFetch = asBoolean(values.fetch);
-  const maxCommits = parseMaxCommits(asString(values.max), 5000);
-
-  const repos = filterRepos(config, requestedRepoSet);
-  const results: RepoAttributionResult[] = [];
-
-  for (const repo of repos) {
-    try {
-      const repoRoot = await getRepoRoot(repo.path);
-      const warnings: string[] = [];
-
-      if (shouldFetch) {
-        console.error(`[${repo.name}] Fetching...`);
-        const fetchWarning = await fetchRepo(repoRoot);
-
-        if (fetchWarning) {
-          warnings.push(fetchWarning);
-          console.error(`[${repo.name}] Warning: ${fetchWarning}`);
-        }
-      }
-
-      const filters = resolveFilters({ cli: cliFilters, config, repo });
-
-      const { commits, truncated } = await readCommits({
-        repoPath: repoRoot,
-        since,
-        until,
-        includeMergeCommits: filters.includeMergeCommits,
-        allBranches: filters.allBranches,
-        includeBodies: true,
-        maxCommits,
-        ...(filters.author !== undefined ? { author: filters.author } : {}),
-      });
-
-      if (truncated) {
-        console.error(`[${repo.name}] ${truncationMessage(commits.length)}`);
-      }
-
-      results.push({
-        name: repo.name,
-        stats: aggregateRepoAttributionStats(commits, { redactEmails }),
-        ...(warnings.length ? { warnings } : {}),
-        ...(truncated ? { truncated } : {}),
-      });
-    } catch (error: any) {
-      results.push({
-        name: repo.name,
-        error: error?.message || String(error),
-      });
+  const results: RepoAttributionResult[] = collected.map((repo) => {
+    if ("error" in repo) {
+      return { name: repo.name, error: repo.error };
     }
-  }
 
-  console.log(formatReport(since, until, results));
+    return {
+      name: repo.name,
+      stats: aggregateRepoAttributionStats(repo.commits, {
+        redactEmails: run.redactEmails,
+      }),
+      ...(repo.warnings.length ? { warnings: repo.warnings } : {}),
+      ...(repo.truncated ? { truncated: repo.truncated } : {}),
+    };
+  });
 
-  if (results.some((result) => result.error)) {
-    process.exitCode = 2;
-  }
+  console.log(formatReport(run.since, run.until, results));
+  setExitCodeForFailures(collected);
 }
 
 if (require.main === module) {
-  main().catch((error) => {
-    console.error(error instanceof Error ? error.message : String(error));
-    process.exit(1);
-  });
+  runCli(main);
 }

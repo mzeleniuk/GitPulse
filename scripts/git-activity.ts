@@ -5,7 +5,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 import { sanitizeRemoteUrl } from "./remote-url";
-import { Commit, Config, Filters, Repo, RepoInput } from "./types";
+import { CliFilters, Commit, Config, Filters, Repo, RepoInput } from "./types";
 
 const execFile = promisify(execFileCallback);
 
@@ -77,11 +77,7 @@ export function resolveCliToggle(
 // Precedence for every option: CLI flag, repository config, global config,
 // built-in default. Pass no repo to get the global filters.
 export function resolveFilters(options: {
-  cli: {
-    allBranches: boolean | undefined;
-    author: string | undefined;
-    includeMergeCommits: boolean | undefined;
-  };
+  cli: CliFilters;
   config: Config;
   repo?: Repo;
 }): Filters {

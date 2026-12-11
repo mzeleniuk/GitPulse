@@ -3,29 +3,24 @@
 import { parseArgs } from "node:util";
 
 import {
+  collectRepoCommits,
+  commonOptions,
+  resolveRunOptions,
+  runCli,
+  setExitCodeForFailures,
+} from "./cli-common";
+import {
   asBoolean,
-  assertRangeOrder,
   asString,
   DAY_MS,
   fenceCodeBlock,
-  fetchRepo,
   filterRepos,
   formatLocalDateTime,
-  getRemoteUrl,
-  getRepoRoot,
   LLM_INSTRUCTION,
   loadConfig,
-  parseDate,
-  parseMaxCommits,
-  readCommits,
-  resolveCliAuthor,
-  resolveCliToggle,
-  resolveConfigPath,
   redactCommit,
   redactFilters,
-  resolveFilters,
-  resolveRedactEmails,
-  resolveRequestedRepoSet,
+  resolveConfigPath,
   truncationMessage,
 } from "./git-activity";
 import { Filters, Payload, RepoResult } from "./types";
@@ -193,59 +188,16 @@ async function main() {
   const { values } = parseArgs({
     allowNegative: true,
     options: {
-      config: {
-        type: "string",
-        short: "c",
-      },
+      ...commonOptions,
       days: {
         type: "string",
         short: "d",
       },
-      since: {
-        type: "string",
-      },
-      until: {
-        type: "string",
-      },
-      author: {
-        type: "string",
-        short: "a",
-        multiple: true,
-      },
-      repos: {
-        type: "string",
-        short: "r",
-      },
-      merges: {
-        type: "boolean",
-      },
-      "include-merges": {
-        type: "boolean",
-      },
-      "all-branches": {
-        type: "boolean",
-      },
-      "current-branch": {
-        type: "boolean",
-      },
       bodies: {
-        type: "boolean",
-      },
-      fetch: {
-        type: "boolean",
-      },
-      emails: {
         type: "boolean",
       },
       json: {
         type: "boolean",
-      },
-      max: {
-        type: "string",
-      },
-      help: {
-        type: "boolean",
-        short: "h",
       },
     },
   });
@@ -255,152 +207,74 @@ async function main() {
     return;
   }
 
-  const configPath = resolveConfigPath(asString(values.config));
-  const config = loadConfig(configPath);
+  const config = loadConfig(resolveConfigPath(asString(values.config)));
 
-  const until = asString(values.until)
-    ? parseDate(asString(values.until)!, "until", { endOfDay: true })
-    : new Date();
+  const run = resolveRunOptions(values, config, {
+    defaultRange: (until) => {
+      const days = Number(values.days ?? config.defaultDays ?? 7);
 
-  const sinceValue = asString(values.since);
-  let days: number | undefined;
-  let since: Date;
+      if (!Number.isFinite(days) || days < 1) {
+        throw new Error(`Invalid --days value: ${values.days}`);
+      }
 
-  if (sinceValue) {
-    since = parseDate(sinceValue, "since");
-  } else {
-    days = Number(asString(values.days) ?? config.defaultDays ?? 7);
+      return { days, since: new Date(until.getTime() - days * DAY_MS) };
+    },
+    maxCommits: 500,
+  });
 
-    if (!Number.isFinite(days) || days < 1) {
-      throw new Error(`Invalid --days value: ${values.days}`);
-    }
-
-    since = new Date(until.getTime() - days * DAY_MS);
-  }
-
-  assertRangeOrder(since, until);
-
-  const requestedRepoSet = resolveRequestedRepoSet(asString(values.repos));
-
-  const cliFilters = {
-    includeMergeCommits: resolveCliToggle("merge commits", [
-      { flag: "--merges", value: values.merges },
-      { flag: "--include-merges", value: values["include-merges"] },
-    ]),
-    allBranches: resolveCliToggle("branch scope", [
-      { flag: "--all-branches", value: values["all-branches"] },
-      {
-        flag: "--current-branch",
-        value:
-          values["current-branch"] === undefined
-            ? undefined
-            : !values["current-branch"],
-      },
-    ]),
-    author: resolveCliAuthor(values.author),
-  };
-
-  const globalFilters = resolveFilters({ cli: cliFilters, config });
-
-  const redactEmails = resolveRedactEmails(
-    values.emails === undefined ? undefined : !values.emails,
-    config,
+  const collected = await collectRepoCommits(
+    filterRepos(config, run.requestedRepoSet),
+    run,
+    { includeBodies: asBoolean(values.bodies) },
   );
 
-  const includeBodies = asBoolean(values.bodies);
-  const maxCommits = parseMaxCommits(asString(values.max), 500);
-  const outputJson = asBoolean(values.json);
-  const repos = filterRepos(config, requestedRepoSet);
-  const results: RepoResult[] = [];
-  const shouldFetch = asBoolean(values.fetch);
-
-  let totalCommits = 0;
-
-  for (const repo of repos) {
-    try {
-      const repoRoot = await getRepoRoot(repo.path);
-      const warnings: string[] = [];
-
-      if (shouldFetch) {
-        console.error(`[${repo.name}] Fetching...`);
-        const fetchWarning = await fetchRepo(repoRoot);
-
-        if (fetchWarning) {
-          warnings.push(fetchWarning);
-          console.error(`[${repo.name}] Warning: ${fetchWarning}`);
-        }
-      }
-
-      const filters = resolveFilters({ cli: cliFilters, config, repo });
-      const remoteUrl = await getRemoteUrl(repoRoot);
-
-      const { commits, truncated } = await readCommits({
-        repoPath: repoRoot,
-        since,
-        until,
-        includeMergeCommits: filters.includeMergeCommits,
-        allBranches: filters.allBranches,
-        includeBodies,
-        maxCommits,
-        ...(filters.author !== undefined ? { author: filters.author } : {}),
-      });
-
-      totalCommits += commits.length;
-
-      if (truncated) {
-        console.error(`[${repo.name}] ${truncationMessage(commits.length)}`);
-      }
-
-      results.push({
-        name: repo.name,
-        path: repoRoot,
-        commitCount: commits.length,
-        commits: redactEmails ? commits.map(redactCommit) : commits,
-        filters: redactEmails ? redactFilters(filters) : filters,
-        ...(warnings.length ? { warnings } : {}),
-        ...(remoteUrl !== undefined ? { remoteUrl } : {}),
-        ...(truncated ? { truncated } : {}),
-      });
-    } catch (error: any) {
-      results.push({
+  const results: RepoResult[] = collected.map((repo) => {
+    if ("error" in repo) {
+      return {
         name: repo.name,
         path: repo.path,
         commitCount: 0,
         commits: [],
-        error: error?.message || String(error),
-      });
+        error: repo.error,
+      };
     }
-  }
+
+    return {
+      name: repo.name,
+      path: repo.path,
+      commitCount: repo.commits.length,
+      commits: run.redactEmails ? repo.commits.map(redactCommit) : repo.commits,
+      filters: run.redactEmails ? redactFilters(repo.filters) : repo.filters,
+      ...(repo.warnings.length ? { warnings: repo.warnings } : {}),
+      ...(repo.remoteUrl !== undefined ? { remoteUrl: repo.remoteUrl } : {}),
+      ...(repo.truncated ? { truncated: repo.truncated } : {}),
+    };
+  });
 
   const payload: Payload = {
     generatedAt: new Date().toISOString(),
     range: {
-      since: since.toISOString(),
-      until: until.toISOString(),
-      ...(days !== undefined ? { days } : {}),
+      since: run.since.toISOString(),
+      until: run.until.toISOString(),
+      ...(run.days !== undefined ? { days: run.days } : {}),
     },
-    filters: redactEmails ? redactFilters(globalFilters) : globalFilters,
+    filters: run.redactEmails ? redactFilters(run.filters) : run.filters,
     totals: {
       repositories: results.length,
-      commits: totalCommits,
+      commits: results.reduce((sum, result) => sum + result.commitCount, 0),
     },
     repositories: results,
   };
 
-  if (outputJson) {
+  if (asBoolean(values.json)) {
     console.log(JSON.stringify(payload, null, 2));
   } else {
     console.log(toMarkdown(payload));
   }
 
-  if (results.some((result) => result.error)) {
-    process.exitCode = 2;
-  }
+  setExitCodeForFailures(collected);
 }
 
 if (require.main === module) {
-  main().catch((error) => {
-    console.error(error instanceof Error ? error.message : String(error));
-    process.exit(1);
-  });
+  runCli(main);
 }
