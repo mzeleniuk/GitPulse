@@ -1,0 +1,309 @@
+import { existsSync, readFileSync } from "node:fs";
+
+import { normalizeRepo } from "./git-activity";
+import { Config, RepoInput } from "./types";
+
+type Report = { problems: string[]; warnings: string[] };
+
+const CONFIG_KEYS: readonly (keyof Config)[] = [
+  "allBranches",
+  "defaultAuthor",
+  "defaultDays",
+  "includeMergeCommits",
+  "redactEmails",
+  "repositories",
+];
+
+const REPO_KEYS = [
+  "allBranches",
+  "author",
+  "includeMergeCommits",
+  "name",
+  "path",
+];
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+// A short form of the bad value for error messages.
+function describe(value: unknown): string {
+  if (Array.isArray(value)) return "an array";
+  if (isRecord(value)) return "an object";
+
+  const text = JSON.stringify(value);
+  return text.length > 40 ? `${text.slice(0, 37)}...` : text;
+}
+
+function mustBe(at: string, expected: string, value: unknown): string {
+  return `${at} must be ${expected}${
+    value === undefined ? "" : `, got ${describe(value)}`
+  }`;
+}
+
+function warnUnknownKeys(
+  source: Record<string, unknown>,
+  known: readonly string[],
+  prefix: string,
+  report: Report,
+): void {
+  for (const key of Object.keys(source)) {
+    if (!known.includes(key)) {
+      report.warnings.push(`unknown key "${prefix}${key}" is ignored`);
+    }
+  }
+}
+
+function readBoolean(
+  source: Record<string, unknown>,
+  key: string,
+  prefix: string,
+  report: Report,
+): boolean | undefined {
+  const value = source[key];
+
+  if (value === undefined) return undefined;
+
+  if (typeof value !== "boolean") {
+    report.problems.push(mustBe(`${prefix}${key}`, "true or false", value));
+    return undefined;
+  }
+
+  return value;
+}
+
+function readAuthor(
+  source: Record<string, unknown>,
+  key: string,
+  prefix: string,
+  report: Report,
+): string | string[] | undefined {
+  const value = source[key];
+  const at = `${prefix}${key}`;
+
+  if (value === undefined || typeof value === "string") return value;
+
+  if (!Array.isArray(value)) {
+    report.problems.push(mustBe(at, "a string or an array of strings", value));
+    return undefined;
+  }
+
+  const authors: string[] = [];
+
+  value.forEach((author: unknown, index) => {
+    if (typeof author === "string") {
+      authors.push(author);
+    } else {
+      report.problems.push(mustBe(`${at}[${index}]`, "a string", author));
+    }
+  });
+
+  return authors;
+}
+
+function readRepoEntry(
+  entry: unknown,
+  index: number,
+  report: Report,
+): RepoInput | undefined {
+  const at = `repositories[${index}]`;
+
+  if (typeof entry === "string") {
+    if (isNonEmptyString(entry)) return entry;
+
+    report.problems.push(mustBe(at, "a non-empty string", entry));
+    return undefined;
+  }
+
+  if (!isRecord(entry)) {
+    report.problems.push(
+      mustBe(at, 'a path string or an object with a "path" key', entry),
+    );
+
+    return undefined;
+  }
+
+  const prefix = `${at}.`;
+  const problemsBefore = report.problems.length;
+  const { name, path } = entry;
+
+  warnUnknownKeys(entry, REPO_KEYS, prefix, report);
+
+  if (!isNonEmptyString(path)) {
+    report.problems.push(mustBe(`${at}.path`, "a non-empty string", path));
+  }
+
+  if (name !== undefined && !isNonEmptyString(name)) {
+    report.problems.push(mustBe(`${at}.name`, "a non-empty string", name));
+  }
+
+  const allBranches = readBoolean(entry, "allBranches", prefix, report);
+  const author = readAuthor(entry, "author", prefix, report);
+  const includeMergeCommits = readBoolean(
+    entry,
+    "includeMergeCommits",
+    prefix,
+    report,
+  );
+
+  if (!isNonEmptyString(path) || report.problems.length > problemsBefore) {
+    return undefined;
+  }
+
+  return {
+    path,
+    ...(typeof name === "string" ? { name } : {}),
+    ...(allBranches !== undefined ? { allBranches } : {}),
+    ...(author !== undefined ? { author } : {}),
+    ...(includeMergeCommits !== undefined ? { includeMergeCommits } : {}),
+  };
+}
+
+// --repos matches a repository by name, so two repositories with the same name cannot be told apart.
+function reportDuplicateNames(
+  entries: (RepoInput | undefined)[],
+  report: Report,
+): void {
+  const firstIndexByName = new Map<string, number>();
+
+  entries.forEach((entry, index) => {
+    if (entry === undefined) return;
+
+    const { name } = normalizeRepo(entry);
+    const first = firstIndexByName.get(name);
+
+    if (first === undefined) {
+      firstIndexByName.set(name, index);
+      return;
+    }
+
+    report.problems.push(
+      `repositories[${index}] and repositories[${first}] are both named "${name}". Set a unique "name" on one of them.`,
+    );
+  });
+}
+
+function readConfig(raw: unknown, report: Report): Config | undefined {
+  if (!isRecord(raw)) {
+    report.problems.push(mustBe("the config root", "a JSON object", raw));
+    return undefined;
+  }
+
+  warnUnknownKeys(raw, CONFIG_KEYS, "", report);
+
+  const allBranches = readBoolean(raw, "allBranches", "", report);
+  const defaultAuthor = readAuthor(raw, "defaultAuthor", "", report);
+  const includeMergeCommits = readBoolean(
+    raw,
+    "includeMergeCommits",
+    "",
+    report,
+  );
+  const redactEmails = readBoolean(raw, "redactEmails", "", report);
+  const { defaultDays } = raw;
+
+  if (
+    defaultDays !== undefined &&
+    (typeof defaultDays !== "number" ||
+      !Number.isFinite(defaultDays) ||
+      defaultDays < 1)
+  ) {
+    report.problems.push(
+      mustBe("defaultDays", "a number of 1 or more", defaultDays),
+    );
+  }
+
+  let repositories: RepoInput[] = [];
+
+  if (!Array.isArray(raw.repositories)) {
+    report.problems.push(
+      mustBe("repositories", "an array of repositories", raw.repositories),
+    );
+  } else {
+    const entries = raw.repositories.map((entry: unknown, index) =>
+      readRepoEntry(entry, index, report),
+    );
+
+    reportDuplicateNames(entries, report);
+    repositories = entries.filter((entry) => entry !== undefined);
+  }
+
+  return {
+    repositories,
+    ...(allBranches !== undefined ? { allBranches } : {}),
+    ...(defaultAuthor !== undefined ? { defaultAuthor } : {}),
+    ...(typeof defaultDays === "number" ? { defaultDays } : {}),
+    ...(includeMergeCommits !== undefined ? { includeMergeCommits } : {}),
+    ...(redactEmails !== undefined ? { redactEmails } : {}),
+  };
+}
+
+// Checks the parsed config and returns it without unknown keys. Throws one
+// error that lists every problem with its JSON path. Unknown keys come back as
+// warnings.
+export function validateConfig(
+  raw: unknown,
+  configPath: string,
+): { config: Config; warnings: string[] } {
+  const report: Report = { problems: [], warnings: [] };
+  const config = readConfig(raw, report);
+
+  if (report.problems.length || config === undefined) {
+    throw new Error(
+      `Invalid config file ${configPath}\n${report.problems
+        .map((problem) => `  - ${problem}`)
+        .join("\n")}`,
+    );
+  }
+
+  return {
+    config,
+    warnings: report.warnings.map(
+      (warning) => `Warning: config file ${configPath}: ${warning}`,
+    ),
+  };
+}
+
+export function loadConfig(configPath: string): Config {
+  if (!existsSync(configPath)) {
+    throw new Error(`Config file not found: ${configPath}`);
+  }
+
+  let text: string;
+
+  try {
+    text = readFileSync(configPath, "utf8");
+  } catch (error) {
+    throw new Error(
+      `Cannot read config file ${configPath}: ${errorMessage(error)}`,
+      { cause: error },
+    );
+  }
+
+  let raw: unknown;
+
+  try {
+    raw = JSON.parse(text);
+  } catch (error) {
+    throw new Error(
+      `Invalid JSON in config file ${configPath}: ${errorMessage(error)}`,
+      { cause: error },
+    );
+  }
+
+  const { config, warnings } = validateConfig(raw, configPath);
+
+  for (const warning of warnings) {
+    console.error(warning);
+  }
+
+  return config;
+}

@@ -10,12 +10,12 @@ import {
   runCli,
   setExitCodeForFailures,
 } from "./cli-common";
+import { loadConfig } from "./config";
 import {
   asBoolean,
   asString,
   filterRepos,
   formatLocalDateTime,
-  loadConfig,
   resolveConfigPath,
   truncationMessage,
 } from "./git-activity";

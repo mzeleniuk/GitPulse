@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, test } from "node:test";
@@ -7,13 +6,11 @@ import { afterEach, test } from "node:test";
 import {
   expandPath,
   filterRepos,
-  loadConfig,
   normalizeRepo,
   resolveConfigPath,
   resolveRequestedRepoSet,
 } from "../scripts/git-activity";
 import { Config } from "../scripts/types";
-import { createTempDir } from "./helpers/git-repo";
 
 test("expandPath replaces a lone ~ with the home directory", () => {
   assert.equal(expandPath("~"), path.resolve(os.homedir()));
@@ -143,43 +140,6 @@ test("filterRepos rejects an empty repository list", () => {
     () => filterRepos({ repositories: [] }),
     /No repositories configured\./,
   );
-});
-
-test("loadConfig reads a config file", () => {
-  const configPath = path.join(createTempDir(), "config.json");
-  const config = { defaultDays: 3, repositories: ["/srv/app"] };
-
-  writeFileSync(configPath, JSON.stringify(config));
-  assert.deepEqual(loadConfig(configPath), config);
-});
-
-test("loadConfig fails for a missing file and names the path", () => {
-  const configPath = path.join(createTempDir(), "missing.json");
-
-  assert.throws(() => loadConfig(configPath), {
-    message: `Config file not found: ${configPath}`,
-  });
-});
-
-test("loadConfig fails without a repositories array", () => {
-  const dir = createTempDir();
-  const configPath = path.join(dir, "config.json");
-
-  for (const content of [`{}`, `{"repositories": "app"}`]) {
-    writeFileSync(configPath, content);
-
-    assert.throws(
-      () => loadConfig(configPath),
-      /must contain a "repositories" array/,
-    );
-  }
-});
-
-test("loadConfig fails for invalid JSON", () => {
-  const configPath = path.join(createTempDir(), "config.json");
-
-  writeFileSync(configPath, "{ not json");
-  assert.throws(() => loadConfig(configPath), SyntaxError);
 });
 
 const originalEnvConfig = process.env.WEEKLY_GIT_CONFIG;

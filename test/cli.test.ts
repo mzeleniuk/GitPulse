@@ -317,6 +317,40 @@ describe("CLI against temporary repositories", () => {
       assert.ok(result.stderr.includes(`Config file not found: ${configPath}`));
     });
 
+    test("an invalid config exits 1 and names the file and the key", () => {
+      const configPath = writeConfig({
+        defaultDays: "seven",
+        repositories: [{ name: "alpha" }],
+      });
+
+      const result = runCli("weekly-git-activity.ts", ["--config", configPath]);
+
+      assert.equal(result.status, 1);
+      assert.ok(result.stderr.includes(`Invalid config file ${configPath}`));
+      assert.ok(result.stderr.includes("- defaultDays must be"));
+      assert.ok(result.stderr.includes("- repositories[0].path must be"));
+      assert.doesNotMatch(result.stderr, /Invalid --days/);
+    });
+
+    test("an unknown config key prints a warning and the run continues", () => {
+      const configPath = writeConfig({
+        allBranch: false,
+        repositories: [{ name: "alpha", path: alpha }],
+      });
+
+      const result = runCli("weekly-git-activity.ts", [
+        "--config",
+        configPath,
+        ...RANGE,
+        "--json",
+      ]);
+
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(result.stderr.includes(`unknown key "allBranch"`));
+      assert.ok(result.stderr.includes(configPath));
+      assert.equal((JSON.parse(result.stdout) as Payload).totals.commits, 3);
+    });
+
     test("conflicting flags exit 1", () => {
       const result = runCli("weekly-git-activity.ts", [
         "--config",
@@ -398,6 +432,18 @@ describe("CLI against temporary repositories", () => {
 
       assert.equal(result.status, 1);
       assert.match(result.stderr, /Invalid --max value/);
+    });
+
+    test("an invalid config exits 1 and names the file and the key", () => {
+      const configPath = writeConfig({
+        repositories: ["/srv/work/app", "/srv/personal/app"],
+      });
+
+      const result = runCli("claude-monthly.ts", ["--config", configPath]);
+
+      assert.equal(result.status, 1);
+      assert.ok(result.stderr.includes(`Invalid config file ${configPath}`));
+      assert.ok(result.stderr.includes('both named "app"'));
     });
 
     test("--help prints the usage and exits 0", () => {

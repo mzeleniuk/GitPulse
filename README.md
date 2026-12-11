@@ -21,6 +21,28 @@ Create `weekly-git-agent-setup.json` in the project root. You can copy the examp
 }
 ```
 
+## Config validation
+
+Both scripts check the config before they run. If anything is wrong, the command exits with code 1 and one error that names the config file and lists every problem with its JSON path:
+
+```
+Invalid config file /home/me/gitpulse/weekly-git-agent-setup.json
+  - defaultDays must be a number of 1 or more, got "seven"
+  - repositories[2].path must be a non-empty string
+```
+
+The check covers these rules:
+
+- The file must contain valid JSON. A syntax error names the file.
+- The root must be an object with a `repositories` array.
+- Each repository is a non-empty path string, or an object with a non-empty `path` and an optional non-empty `name`.
+- `allBranches`, `includeMergeCommits` and `redactEmails` must be `true` or `false`, globally and per repository.
+- `defaultAuthor` and a repository `author` must be a string or an array of strings.
+- `defaultDays` must be a number that is 1 or more. A string such as `"7"` is an error.
+- Two repositories cannot have the same name, because `--repos` selects by name. The name is `name` or the last segment of `path`. Set `name` on one of them to tell them apart.
+
+An unknown key, such as `allBranch` instead of `allBranches`, does not stop the run. The command ignores the key and prints a warning to stderr that names the file and the key.
+
 ## Run
 
 ```bash

@@ -1,5 +1,5 @@
 import { execFile as execFileCallback } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -236,20 +236,6 @@ export function formatLocalDateTime(date: Date): string {
   const seconds = String(date.getSeconds()).padStart(2, "0");
 
   return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
-}
-
-export function loadConfig(configPath: string): Config {
-  if (!existsSync(configPath)) {
-    throw new Error(`Config file not found: ${configPath}`);
-  }
-
-  const raw = JSON.parse(readFileSync(configPath, "utf8"));
-
-  if (!Array.isArray(raw.repositories)) {
-    throw new Error(`Config file must contain a "repositories" array.`);
-  }
-
-  return raw as Config;
 }
 
 export function normalizeRepo(repo: RepoInput): Repo {

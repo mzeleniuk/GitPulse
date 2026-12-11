@@ -9,6 +9,7 @@ import {
   runCli,
   setExitCodeForFailures,
 } from "./cli-common";
+import { loadConfig } from "./config";
 import {
   asBoolean,
   asString,
@@ -17,7 +18,6 @@ import {
   filterRepos,
   formatLocalDateTime,
   LLM_INSTRUCTION,
-  loadConfig,
   redactCommit,
   redactFilters,
   resolveConfigPath,
