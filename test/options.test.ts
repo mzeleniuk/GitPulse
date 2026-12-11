@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  parseMaxCommits,
-  resolveCliToggle,
-  resolveFilters,
-  truncationMessage,
-} from "../scripts/git-activity";
+import { parseMaxCommits, resolveCliToggle, resolveFilters, truncationMessage } from "../scripts/git-activity";
 import { Config, Repo } from "../scripts/types";
 
 const NO_CLI = {
@@ -75,19 +70,12 @@ test("--max accepts a positive integer", () => {
 
 test("--max rejects zero, negatives, fractions and words", () => {
   for (const value of ["0", "-1", "1.5", "abc", "", "1e3", "0x10"]) {
-    assert.throws(
-      () => parseMaxCommits(value, 500),
-      /Invalid --max value/,
-      `value ${JSON.stringify(value)}`,
-    );
+    assert.throws(() => parseMaxCommits(value, 500), /Invalid --max value/, `value ${JSON.stringify(value)}`);
   }
 });
 
 test("the truncation message names the shown count", () => {
-  assert.equal(
-    truncationMessage(500),
-    "Showing the 500 most recent commits. Raise --max to see more.",
-  );
+  assert.equal(truncationMessage(500), "Showing the 500 most recent commits. Raise --max to see more.");
 });
 
 function config(overrides: Partial<Config> = {}): Config {
@@ -160,10 +148,7 @@ test("the repository author beats defaultAuthor, and --author beats both", () =>
     repo: repo({ author: "repo@example.com" }),
   };
 
-  assert.equal(
-    resolveFilters({ cli: NO_CLI, ...options }).author,
-    "repo@example.com",
-  );
+  assert.equal(resolveFilters({ cli: NO_CLI, ...options }).author, "repo@example.com");
 
   assert.equal(
     resolveFilters({
@@ -210,11 +195,7 @@ test("every combination of CLI, repository and global values resolves in order",
             repo: repo(repoValue !== undefined ? { [key]: repoValue } : {}),
           });
 
-          assert.equal(
-            filters[key],
-            expected,
-            `${key} with cli=${cli}, repo=${repoValue}, global=${global}`,
-          );
+          assert.equal(filters[key], expected, `${key} with cli=${cli}, repo=${repoValue}, global=${global}`);
         }
       }
     }

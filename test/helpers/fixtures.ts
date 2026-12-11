@@ -12,5 +12,4 @@ export function makeCommit(overrides: Partial<Commit> = {}): Commit {
   };
 }
 
-export const CLAUDE_TRAILER =
-  "Co-Authored-By: Claude Opus 4.5 <noreply@anthropic.com>";
+export const CLAUDE_TRAILER = "Co-Authored-By: Claude Opus 4.5 <noreply@anthropic.com>";

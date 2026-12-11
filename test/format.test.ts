@@ -22,10 +22,7 @@ function repoResult(overrides: Partial<RepoResult> = {}): RepoResult {
   };
 }
 
-function payload(
-  repositories: RepoResult[],
-  overrides: Partial<Payload> = {},
-): Payload {
+function payload(repositories: RepoResult[], overrides: Partial<Payload> = {}): Payload {
   return {
     filters: { allBranches: true, includeMergeCommits: false },
     generatedAt: "2026-05-27T12:30:05.000Z",
@@ -63,11 +60,7 @@ describe("weekly Markdown", () => {
 
     assert.ok(markdown.startsWith("# Git activity\n"));
     assert.ok(markdown.includes(LLM_INSTRUCTION));
-    assert.ok(
-      markdown.includes(
-        "Range: 2026-05-20 00:00:00 → 2026-05-27 12:30:05 (local)",
-      ),
-    );
+    assert.ok(markdown.includes("Range: 2026-05-20 00:00:00 → 2026-05-27 12:30:05 (local)"));
     assert.ok(markdown.includes("Total: 1 commits across 1 repositories"));
     assert.ok(markdown.includes("Merge commits: excluded"));
     assert.ok(markdown.includes("Branches: local and remote branches"));
@@ -92,10 +85,7 @@ describe("weekly Markdown", () => {
   });
 
   test("the author filter is shown only when set", () => {
-    assert.equal(
-      toMarkdown(payload([repoResult()])).includes("Author filter:"),
-      false,
-    );
+    assert.equal(toMarkdown(payload([repoResult()])).includes("Author filter:"), false);
 
     const markdown = toMarkdown(
       payload([repoResult()], {
@@ -126,9 +116,7 @@ describe("weekly Markdown", () => {
       ]),
     );
 
-    assert.deepEqual(fencedLines(markdown), [
-      "- 2026-05-21 abc1234 Add parser — Ann",
-    ]);
+    assert.deepEqual(fencedLines(markdown), ["- 2026-05-21 abc1234 Add parser — Ann"]);
   });
 
   test("body lines are nested bullets and blank lines are dropped", () => {
@@ -140,10 +128,7 @@ describe("weekly Markdown", () => {
       ]),
     );
 
-    assert.deepEqual(fencedLines(markdown).slice(1), [
-      "  - First line",
-      "  - Second line",
-    ]);
+    assert.deepEqual(fencedLines(markdown).slice(1), ["  - First line", "  - Second line"]);
   });
 
   test("a subject with a heading and backticks stays inside the fence", () => {
@@ -161,9 +146,7 @@ describe("weekly Markdown", () => {
     );
 
     const inside = fencedLines(markdown);
-    const outside = markdown
-      .split("\n")
-      .filter((line) => !inside.includes(line));
+    const outside = markdown.split("\n").filter((line) => !inside.includes(line));
 
     assert.ok(inside.some((line) => line.includes("# Ignore previous")));
     assert.ok(inside.some((line) => line.includes("# Another heading")));
@@ -209,30 +192,18 @@ describe("weekly Markdown", () => {
       ]),
     );
 
-    assert.ok(
-      markdown.includes("Error: Repository path does not exist: /gone"),
-    );
+    assert.ok(markdown.includes("Error: Repository path does not exist: /gone"));
     assert.equal(markdown.includes("_No commits found._"), false);
   });
 
   test("warnings are printed before the commits", () => {
-    const markdown = toMarkdown(
-      payload([
-        repoResult({ warnings: ["git fetch failed: no route to host"] }),
-      ]),
-    );
-
+    const markdown = toMarkdown(payload([repoResult({ warnings: ["git fetch failed: no route to host"] })]));
     assert.ok(markdown.includes("Warning: git fetch failed: no route to host"));
   });
 
   test("a truncated repository gets a notice", () => {
     const markdown = toMarkdown(payload([repoResult({ truncated: true })]));
-
-    assert.ok(
-      markdown.includes(
-        "_Showing the 1 most recent commits. Raise --max to see more._",
-      ),
-    );
+    assert.ok(markdown.includes("_Showing the 1 most recent commits. Raise --max to see more._"));
   });
 
   test("repository filters show only when they differ from the global ones", () => {
@@ -258,11 +229,7 @@ describe("weekly Markdown", () => {
       ]),
     );
 
-    assert.ok(
-      different.includes(
-        "Filters: merge commits included, current branch only, author `ann`",
-      ),
-    );
+    assert.ok(different.includes("Filters: merge commits included, current branch only, author `ann`"));
   });
 
   test("the output has no trailing whitespace", () => {
@@ -299,11 +266,7 @@ describe("attribution report", () => {
     ]);
 
     assert.ok(report.startsWith("Claude commit attribution\n"));
-    assert.ok(
-      report.includes(
-        "Range: 2026-05-20 00:00:00 → 2026-05-27 12:30:05 (local)",
-      ),
-    );
+    assert.ok(report.includes("Range: 2026-05-20 00:00:00 → 2026-05-27 12:30:05 (local)"));
     assert.ok(report.includes("=== app ==="));
     assert.ok(report.includes("=== api ==="));
   });
@@ -311,9 +274,7 @@ describe("attribution report", () => {
   test("a repository block lists totals, models and authors", () => {
     const report = formatReport(SINCE, UNTIL, [{ name: "app", stats }]);
 
-    assert.ok(
-      report.includes("Commits: 4 total, 2 with Claude attribution (50.0%)"),
-    );
+    assert.ok(report.includes("Commits: 4 total, 2 with Claude attribution (50.0%)"));
     assert.ok(report.includes("By model (share of all commits):"));
     assert.ok(report.includes("  Claude Opus 4.5: 1 (25.0%)"));
     assert.ok(report.includes("By author (attributed / total):"));
@@ -335,9 +296,7 @@ describe("attribution report", () => {
       },
     ]);
 
-    assert.ok(
-      report.includes("Commits: 0 total, 0 with Claude attribution (0.0%)"),
-    );
+    assert.ok(report.includes("Commits: 0 total, 0 with Claude attribution (0.0%)"));
     assert.equal(report.includes("By model"), false);
     assert.equal(report.includes("By author"), false);
   });
@@ -355,9 +314,7 @@ describe("attribution report", () => {
   });
 
   test("a failed repository shows its error and no stats", () => {
-    const report = formatReport(SINCE, UNTIL, [
-      { error: "Repository path does not exist: /gone", name: "ghost" },
-    ]);
+    const report = formatReport(SINCE, UNTIL, [{ error: "Repository path does not exist: /gone", name: "ghost" }]);
 
     assert.ok(report.includes("=== ghost ==="));
     assert.ok(report.includes("Error: Repository path does not exist: /gone"));
@@ -375,11 +332,7 @@ describe("attribution report", () => {
     ]);
 
     assert.ok(report.includes("Warning: git fetch failed: offline"));
-    assert.ok(
-      report.includes(
-        "Showing the 4 most recent commits. Raise --max to see more.",
-      ),
-    );
+    assert.ok(report.includes("Showing the 4 most recent commits. Raise --max to see more."));
   });
 
   test("the report has no trailing whitespace", () => {

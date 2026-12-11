@@ -25,16 +25,14 @@ function isExecError(error: unknown): error is ExecError {
 }
 
 function outputText(value: unknown): string {
-  return value ? String(value) : "";
+  return typeof value === "string" || Buffer.isBuffer(value) ? value.toString() : "";
 }
 
 function escapeRegex(value: string): string {
   return value.replace(/[|\\{}()[\]^$+*?.]/g, "\\$&");
 }
 
-export function normalizeAuthorFilter(
-  value: Config["defaultAuthor"] | undefined,
-): string | undefined {
+export function normalizeAuthorFilter(value: Config["defaultAuthor"] | undefined): string | undefined {
   if (typeof value === "string") {
     return value.trim() || undefined;
   }
@@ -52,9 +50,7 @@ export function normalizeAuthorFilter(
 }
 
 // One --author value is an extended regex. Repeated values are literal.
-export function resolveCliAuthor(
-  values: string[] | undefined,
-): string | undefined {
+export function resolveCliAuthor(values: string[] | undefined): string | undefined {
   if (!values?.length) return undefined;
   return normalizeAuthorFilter(values.length === 1 ? values[0] : values);
 }
@@ -73,9 +69,7 @@ export function resolveCliToggle(
   const conflict = given.find(({ value }) => value !== first.value);
 
   if (conflict) {
-    throw new Error(
-      `Conflicting options for ${name}: ${first.flag} and ${conflict.flag}`,
-    );
+    throw new Error(`Conflicting options for ${name}: ${first.flag} and ${conflict.flag}`);
   }
 
   return first.value;
@@ -83,34 +77,19 @@ export function resolveCliToggle(
 
 // Precedence for every option: CLI flag, repository config, global config,
 // built-in default. Pass no repo to get the global filters.
-export function resolveFilters(options: {
-  cli: CliFilters;
-  config: Config;
-  repo?: Repo;
-}): Filters {
+export function resolveFilters(options: { cli: CliFilters; config: Config; repo?: Repo }): Filters {
   const { cli, config, repo } = options;
-  const author =
-    cli.author ??
-    normalizeAuthorFilter(repo?.author) ??
-    normalizeAuthorFilter(config.defaultAuthor);
+  const author = cli.author ?? normalizeAuthorFilter(repo?.author) ?? normalizeAuthorFilter(config.defaultAuthor);
 
   return {
-    allBranches:
-      cli.allBranches ?? repo?.allBranches ?? config.allBranches ?? true,
-    includeMergeCommits:
-      cli.includeMergeCommits ??
-      repo?.includeMergeCommits ??
-      config.includeMergeCommits ??
-      false,
+    allBranches: cli.allBranches ?? repo?.allBranches ?? config.allBranches ?? true,
+    includeMergeCommits: cli.includeMergeCommits ?? repo?.includeMergeCommits ?? config.includeMergeCommits ?? false,
     ...(author !== undefined ? { author } : {}),
   };
 }
 
 // Precedence: CLI flag, then config. --no-emails sets the CLI value to true and --emails sets it to false, so false must count as set.
-export function resolveRedactEmails(
-  cli: boolean | undefined,
-  config: Config,
-): boolean {
+export function resolveRedactEmails(cli: boolean | undefined, config: Config): boolean {
   return cli ?? config.redactEmails ?? false;
 }
 
@@ -125,9 +104,7 @@ export function redactCommit(commit: Commit): Commit {
 
   return {
     ...rest,
-    ...(commit.body !== undefined
-      ? { body: commit.body.replace(BRACKETED_EMAIL, "") }
-      : {}),
+    ...(commit.body !== undefined ? { body: commit.body.replace(BRACKETED_EMAIL, "") } : {}),
   };
 }
 
@@ -137,10 +114,7 @@ export function redactFilters(filters: Filters): Filters {
   return rest;
 }
 
-export function parseMaxCommits(
-  value: string | undefined,
-  defaultValue: number,
-): number {
+export function parseMaxCommits(value: string | undefined, defaultValue: number): number {
   if (value === undefined) return defaultValue;
 
   const maxCommits = Number(value);
@@ -187,11 +161,7 @@ const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 // endOfDay it is the start of the next local day, so --until includes the
 // given day. Any other value goes through the Date parser, which honors an
 // explicit offset or Z.
-export function parseDate(
-  value: string,
-  label: string,
-  options: { endOfDay?: boolean } = {},
-): Date {
+export function parseDate(value: string, label: string, options: { endOfDay?: boolean } = {}): Date {
   const match = DATE_ONLY.exec(value.trim());
   let date: Date;
 
@@ -202,11 +172,7 @@ export function parseDate(
 
     date = new Date(year, month - 1, day);
 
-    if (
-      date.getFullYear() !== year ||
-      date.getMonth() !== month - 1 ||
-      date.getDate() !== day
-    ) {
+    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
       throw new Error(`Invalid ${label} date: ${value}`);
     }
 
@@ -226,9 +192,7 @@ export function parseDate(
 
 export function assertRangeOrder(since: Date, until: Date): void {
   if (since.getTime() >= until.getTime()) {
-    throw new Error(
-      `--since (${formatLocalDateTime(since)}) must be before --until (${formatLocalDateTime(until)})`,
-    );
+    throw new Error(`--since (${formatLocalDateTime(since)}) must be before --until (${formatLocalDateTime(until)})`);
   }
 }
 
@@ -259,12 +223,8 @@ export function normalizeRepo(repo: RepoInput): Repo {
     name: repo.name || path.basename(repoPath),
     path: repoPath,
     ...(repo.author !== undefined ? { author: repo.author } : {}),
-    ...(repo.includeMergeCommits !== undefined
-      ? { includeMergeCommits: repo.includeMergeCommits }
-      : {}),
-    ...(repo.allBranches !== undefined
-      ? { allBranches: repo.allBranches }
-      : {}),
+    ...(repo.includeMergeCommits !== undefined ? { includeMergeCommits: repo.includeMergeCommits } : {}),
+    ...(repo.allBranches !== undefined ? { allBranches: repo.allBranches } : {}),
   };
 }
 
@@ -282,9 +242,7 @@ export async function git(
         GIT_TERMINAL_PROMPT: "0",
         GIT_OPTIONAL_LOCKS: "0",
       },
-      ...(options.timeoutMs !== undefined
-        ? { timeout: options.timeoutMs }
-        : {}),
+      ...(options.timeoutMs !== undefined ? { timeout: options.timeoutMs } : {}),
     });
 
     return result.stdout;
@@ -302,9 +260,7 @@ export async function git(
         ? `timed out after ${options.timeoutMs / 1000} seconds\n`
         : "";
 
-    throw new Error(
-      `git -C ${repoPath} ${args.join(" ")} failed\n${timedOut}${stderr || stdout}`,
-    );
+    throw new Error(`git -C ${repoPath} ${args.join(" ")} failed\n${timedOut}${stderr || stdout}`, { cause: error });
   }
 }
 
@@ -338,9 +294,7 @@ export async function getRepoRoot(repoPath: string): Promise<string> {
   return (await git(repoPath, ["rev-parse", "--show-toplevel"])).trim();
 }
 
-export async function getRemoteUrl(
-  repoPath: string,
-): Promise<string | undefined> {
+export async function getRemoteUrl(repoPath: string): Promise<string | undefined> {
   const remote = await git(repoPath, ["config", "--get", "remote.origin.url"], {
     allowFailure: true,
   });
@@ -357,15 +311,8 @@ export function parseGitLog(output: string, includeBodies: boolean): Commit[] {
     .map((record) => {
       const parts = record.split(FIELD_SEP);
 
-      const [
-        hash = "",
-        shortHash = "",
-        authorName = "",
-        authorEmail = "",
-        date = "",
-        subject = "",
-        ...bodyParts
-      ] = parts;
+      const [hash = "", shortHash = "", authorName = "", authorEmail = "", date = "", subject = "", ...bodyParts] =
+        parts;
 
       const commit: Commit = {
         hash,
@@ -424,11 +371,7 @@ export async function readCommits(options: {
   }
 
   if (options.author?.trim()) {
-    args.push(
-      "--extended-regexp",
-      "--regexp-ignore-case",
-      `--author=${options.author.trim()}`,
-    );
+    args.push("--extended-regexp", "--regexp-ignore-case", `--author=${options.author.trim()}`);
   }
 
   const output = await git(options.repoPath, args);
@@ -443,16 +386,10 @@ export async function readCommits(options: {
 }
 
 export function resolveConfigPath(configArg?: string): string {
-  return expandPath(
-    configArg ||
-      process.env.WEEKLY_GIT_CONFIG ||
-      "./weekly-git-agent-setup.json",
-  );
+  return expandPath(configArg || process.env.WEEKLY_GIT_CONFIG || "./weekly-git-agent-setup.json");
 }
 
-export function resolveRequestedRepoSet(
-  reposArg?: string,
-): Set<string> | undefined {
+export function resolveRequestedRepoSet(reposArg?: string): Set<string> | undefined {
   const requestedRepos = reposArg
     ?.split(",")
     .map((name) => name.trim())
@@ -461,10 +398,7 @@ export function resolveRequestedRepoSet(
   return requestedRepos?.length ? new Set(requestedRepos) : undefined;
 }
 
-export function filterRepos(
-  config: Config,
-  requestedRepoSet?: Set<string>,
-): Repo[] {
+export function filterRepos(config: Config, requestedRepoSet?: Set<string>): Repo[] {
   const repos = config.repositories
     .map(normalizeRepo)
     .filter((repo) => !requestedRepoSet || requestedRepoSet.has(repo.name));
@@ -472,9 +406,7 @@ export function filterRepos(
   if (!repos.length) {
     throw new Error(
       requestedRepoSet
-        ? `No configured repositories matched: ${[...requestedRepoSet].join(
-            ", ",
-          )}`
+        ? `No configured repositories matched: ${[...requestedRepoSet].join(", ")}`
         : "No repositories configured.",
     );
   }

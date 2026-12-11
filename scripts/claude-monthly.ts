@@ -1,20 +1,9 @@
 import { parseArgs } from "node:util";
 
 import { aggregateRepoAttributionStats } from "./claude-attribution";
-import {
-  collectRepoCommits,
-  commonOptions,
-  resolveRunOptions,
-  runCli,
-  setExitCodeForFailures,
-} from "./cli-common";
+import { collectRepoCommits, commonOptions, resolveRunOptions, runCli, setExitCodeForFailures } from "./cli-common";
 import { loadConfig } from "./config";
-import {
-  filterRepos,
-  formatLocalDateTime,
-  resolveConfigPath,
-  truncationMessage,
-} from "./git-activity";
+import { filterRepos, formatLocalDateTime, resolveConfigPath, truncationMessage } from "./git-activity";
 import { RepoAttributionResult } from "./types";
 
 function showHelp() {
@@ -58,17 +47,11 @@ function startOfCurrentMonth(reference: Date): Date {
   return new Date(reference.getFullYear(), reference.getMonth(), 1, 0, 0, 0, 0);
 }
 
-export function formatReport(
-  since: Date,
-  until: Date,
-  results: RepoAttributionResult[],
-): string {
+export function formatReport(since: Date, until: Date, results: RepoAttributionResult[]): string {
   const lines: string[] = [];
 
   lines.push("Claude commit attribution");
-  lines.push(
-    `Range: ${formatLocalDateTime(since)} → ${formatLocalDateTime(until)} (local)`,
-  );
+  lines.push(`Range: ${formatLocalDateTime(since)} → ${formatLocalDateTime(until)} (local)`);
   lines.push("");
 
   for (const result of results) {
@@ -104,9 +87,7 @@ export function formatReport(
       lines.push("By model (share of all commits):");
 
       for (const modelStat of stats.byModel) {
-        lines.push(
-          `  ${modelStat.model}: ${modelStat.count} (${modelStat.percentOfTotal.toFixed(1)}%)`,
-        );
+        lines.push(`  ${modelStat.model}: ${modelStat.count} (${modelStat.percentOfTotal.toFixed(1)}%)`);
       }
     }
 
@@ -147,11 +128,7 @@ async function main() {
     maxCommits: 5000,
   });
 
-  const collected = await collectRepoCommits(
-    filterRepos(config, run.requestedRepoSet),
-    run,
-    { includeBodies: true },
-  );
+  const collected = await collectRepoCommits(filterRepos(config, run.requestedRepoSet), run, { includeBodies: true });
 
   const results: RepoAttributionResult[] = collected.map((repo) => {
     if ("error" in repo) {

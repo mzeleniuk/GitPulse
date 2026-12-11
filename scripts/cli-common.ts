@@ -69,9 +69,7 @@ export const commonOptions = {
   },
 } as const satisfies ParseArgsOptionsConfig;
 
-type CommonValues = ReturnType<
-  typeof parseArgs<{ allowNegative: true; options: typeof commonOptions }>
->["values"];
+type CommonValues = ReturnType<typeof parseArgs<{ allowNegative: true; options: typeof commonOptions }>>["values"];
 
 // Resolves the values shared by both scripts against the config. Each script
 // passes its own default for the range and for --max. Without --since, the
@@ -84,9 +82,7 @@ export function resolveRunOptions(
     maxCommits: number;
   },
 ): RunOptions {
-  const until = values.until
-    ? parseDate(values.until, "until", { endOfDay: true })
-    : new Date();
+  const until = values.until ? parseDate(values.until, "until", { endOfDay: true }) : new Date();
 
   const range: { days?: number; since: Date } = values.since
     ? { since: parseDate(values.since, "since") }
@@ -105,10 +101,7 @@ export function resolveRunOptions(
       { flag: "--all-branches", value: values["all-branches"] },
       {
         flag: "--current-branch",
-        value:
-          values["current-branch"] === undefined
-            ? undefined
-            : !values["current-branch"],
+        value: values["current-branch"] === undefined ? undefined : !values["current-branch"],
       },
     ]),
     author: resolveCliAuthor(values.author),
@@ -120,10 +113,7 @@ export function resolveRunOptions(
     fetch: values.fetch === true,
     filters: resolveFilters({ cli, config }),
     maxCommits: parseMaxCommits(values.max, defaults.maxCommits),
-    redactEmails: resolveRedactEmails(
-      values.emails === undefined ? undefined : !values.emails,
-      config,
-    ),
+    redactEmails: resolveRedactEmails(values.emails === undefined ? undefined : !values.emails, config),
     since: range.since,
     until,
     ...(range.days !== undefined ? { days: range.days } : {}),

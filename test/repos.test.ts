@@ -17,10 +17,7 @@ test("expandPath replaces a lone ~ with the home directory", () => {
 });
 
 test("expandPath replaces a leading ~/ with the home directory", () => {
-  assert.equal(
-    expandPath("~/code/app"),
-    path.join(os.homedir(), "code", "app"),
-  );
+  assert.equal(expandPath("~/code/app"), path.join(os.homedir(), "code", "app"));
 });
 
 test("expandPath resolves a relative path against the working directory", () => {
@@ -93,18 +90,11 @@ test("resolveRequestedRepoSet is undefined without names", () => {
 });
 
 test("resolveRequestedRepoSet splits on commas and trims names", () => {
-  assert.deepEqual(
-    resolveRequestedRepoSet("app, api ,,web"),
-    new Set(["app", "api", "web"]),
-  );
+  assert.deepEqual(resolveRequestedRepoSet("app, api ,,web"), new Set(["app", "api", "web"]));
 });
 
 const CONFIG: Config = {
-  repositories: [
-    "/srv/app",
-    { name: "backend", path: "/srv/api" },
-    { path: "/srv/web" },
-  ],
+  repositories: ["/srv/app", { name: "backend", path: "/srv/api" }, { path: "/srv/web" }],
 };
 
 test("filterRepos returns every repository without a filter", () => {
@@ -122,24 +112,15 @@ test("filterRepos keeps config order and matches the normalized name", () => {
 });
 
 test("filterRepos does not match the directory of a renamed repository", () => {
-  assert.throws(
-    () => filterRepos(CONFIG, new Set(["api"])),
-    /No configured repositories matched: api/,
-  );
+  assert.throws(() => filterRepos(CONFIG, new Set(["api"])), /No configured repositories matched: api/);
 });
 
 test("filterRepos lists every requested name when none matches", () => {
-  assert.throws(
-    () => filterRepos(CONFIG, new Set(["x", "y"])),
-    /No configured repositories matched: x, y/,
-  );
+  assert.throws(() => filterRepos(CONFIG, new Set(["x", "y"])), /No configured repositories matched: x, y/);
 });
 
 test("filterRepos rejects an empty repository list", () => {
-  assert.throws(
-    () => filterRepos({ repositories: [] }),
-    /No repositories configured\./,
-  );
+  assert.throws(() => filterRepos({ repositories: [] }), /No repositories configured\./);
 });
 
 const originalEnvConfig = process.env.WEEKLY_GIT_CONFIG;
@@ -161,16 +142,9 @@ test("resolveConfigPath prefers the argument, then the environment", () => {
 
 test("resolveConfigPath falls back to the file in the working directory", () => {
   delete process.env.WEEKLY_GIT_CONFIG;
-
-  assert.equal(
-    resolveConfigPath(),
-    path.resolve("weekly-git-agent-setup.json"),
-  );
+  assert.equal(resolveConfigPath(), path.resolve("weekly-git-agent-setup.json"));
 });
 
 test("resolveConfigPath expands ~ in the argument", () => {
-  assert.equal(
-    resolveConfigPath("~/gitpulse.json"),
-    path.join(os.homedir(), "gitpulse.json"),
-  );
+  assert.equal(resolveConfigPath("~/gitpulse.json"), path.join(os.homedir(), "gitpulse.json"));
 });

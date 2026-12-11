@@ -1,16 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  normalizeAuthorFilter,
-  resolveCliAuthor,
-} from "../scripts/git-activity";
+import { normalizeAuthorFilter, resolveCliAuthor } from "../scripts/git-activity";
 
 test("a string is trimmed and kept as a regex", () => {
-  assert.equal(
-    normalizeAuthorFilter("  me@example.com|My Name  "),
-    "me@example.com|My Name",
-  );
+  assert.equal(normalizeAuthorFilter("  me@example.com|My Name  "), "me@example.com|My Name");
 });
 
 test("a blank string or a missing value means no filter", () => {
@@ -20,10 +14,7 @@ test("a blank string or a missing value means no filter", () => {
 });
 
 test("an array is joined with an extended regex alternation", () => {
-  assert.equal(
-    normalizeAuthorFilter(["Ann <ann@example.com>", "Bob"]),
-    "Ann <ann@example\\.com>|Bob",
-  );
+  assert.equal(normalizeAuthorFilter(["Ann <ann@example.com>", "Bob"]), "Ann <ann@example\\.com>|Bob");
 });
 
 test("an empty array means no filter", () => {
@@ -39,11 +30,7 @@ test("array entries that are blank or not strings are dropped", () => {
 
 test("array entries escape every regex metacharacter", () => {
   const entry = "a.b+c(d)e[f]g{h}i*j?k|l^m$n\\o";
-
-  assert.equal(
-    normalizeAuthorFilter([entry]),
-    "a\\.b\\+c\\(d\\)e\\[f\\]g\\{h\\}i\\*j\\?k\\|l\\^m\\$n\\\\o",
-  );
+  assert.equal(normalizeAuthorFilter([entry]), "a\\.b\\+c\\(d\\)e\\[f\\]g\\{h\\}i\\*j\\?k\\|l\\^m\\$n\\\\o");
 });
 
 test("an escaped entry matches only itself", () => {
@@ -61,15 +48,9 @@ test("no --author value means no filter", () => {
 });
 
 test("one --author value stays a regex", () => {
-  assert.equal(
-    resolveCliAuthor(["me@example.com|My Name"]),
-    "me@example.com|My Name",
-  );
+  assert.equal(resolveCliAuthor(["me@example.com|My Name"]), "me@example.com|My Name");
 });
 
 test("repeated --author values are literal", () => {
-  assert.equal(
-    resolveCliAuthor(["me+git@example.com", "My Name (Work)"]),
-    "me\\+git@example\\.com|My Name \\(Work\\)",
-  );
+  assert.equal(resolveCliAuthor(["me+git@example.com", "My Name (Work)"]), "me\\+git@example\\.com|My Name \\(Work\\)");
 });

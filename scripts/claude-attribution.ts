@@ -1,16 +1,13 @@
 import { ClaudeAttribution, Commit, RepoAttributionStats } from "./types";
 
-const CLAUDE_CO_AUTHORED_BY =
-  /^Co-Authored-By:\s*(.+?)\s*<noreply@anthropic\.com>\s*$/im;
+const CLAUDE_CO_AUTHORED_BY = /^Co-Authored-By:\s*(.+?)\s*<noreply@anthropic\.com>\s*$/im;
 
 function percent(value: number, total: number): number {
   if (total === 0) return 0;
   return Math.round((value / total) * 1000) / 10;
 }
 
-export function parseClaudeAttribution(
-  body: string | undefined,
-): ClaudeAttribution | null {
+export function parseClaudeAttribution(body: string | undefined): ClaudeAttribution | null {
   if (!body?.trim()) return null;
 
   const match = body.match(CLAUDE_CO_AUTHORED_BY);
@@ -45,11 +42,7 @@ export function aggregateRepoAttributionStats(
 
     attributedCommits += 1;
     authorAttributed.set(author, (authorAttributed.get(author) ?? 0) + 1);
-
-    modelCounts.set(
-      attribution.model,
-      (modelCounts.get(attribution.model) ?? 0) + 1,
-    );
+    modelCounts.set(attribution.model, (modelCounts.get(attribution.model) ?? 0) + 1);
   }
 
   const byModel = [...modelCounts.entries()]

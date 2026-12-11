@@ -101,4 +101,12 @@ The suite uses the built-in `node:test` runner and needs no dependency beyond `n
 
 Tests that need Git create a temporary repository with fixed authors and dates, and delete it when the run ends. They ignore your Git config and never read `weekly-git-agent-setup.json`. The CLI tests start both scripts with an explicit `--config` pointing at a temporary file.
 
-Run the typecheck with `npx tsc --noEmit -p .`.
+## Code style
+
+```bash
+npm run typecheck
+npm run lint
+npm run format:check
+```
+
+`npm run format` rewrites the files with Prettier. Prettier wraps lines at 120 characters and otherwise uses its defaults. `.editorconfig` sets the same indentation and line length for editors. `npm run lint` runs ESLint with the `typescript-eslint` recommended type-checked rules.

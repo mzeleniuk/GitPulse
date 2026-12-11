@@ -49,9 +49,7 @@ test("loadConfig names the file when the JSON is invalid", () => {
     () => loadConfig(configPath),
     (error) => {
       assert.ok(error instanceof Error);
-      assert.ok(
-        error.message.startsWith(`Invalid JSON in config file ${configPath}: `),
-      );
+      assert.ok(error.message.startsWith(`Invalid JSON in config file ${configPath}: `));
       assert.ok(error.cause instanceof SyntaxError);
       return true;
     },
@@ -67,10 +65,7 @@ test("loadConfig names the file when the config is invalid", () => {
 });
 
 test("loadConfig prints a warning to stderr for an unknown key", () => {
-  const configPath = writeConfigFile(
-    `{"allBranch": false, "repositories": ["/srv/app"]}`,
-  );
-
+  const configPath = writeConfigFile(`{"allBranch": false, "repositories": ["/srv/app"]}`);
   const error = mock.method(console, "error", () => {});
 
   try {
@@ -78,11 +73,7 @@ test("loadConfig prints a warning to stderr for an unknown key", () => {
 
     assert.deepEqual(
       error.mock.calls.map((call) => call.arguments),
-      [
-        [
-          `Warning: config file ${configPath}: unknown key "allBranch" is ignored`,
-        ],
-      ],
+      [[`Warning: config file ${configPath}: unknown key "allBranch" is ignored`]],
     );
   } finally {
     error.mock.restore();
@@ -117,10 +108,7 @@ test("validateConfig accepts every documented key", () => {
 
 test("validateConfig accepts the example config without warnings", () => {
   const raw: unknown = JSON.parse(
-    readFileSync(
-      path.resolve(__dirname, "..", "weekly-git-agent-setup.example.json"),
-      "utf8",
-    ),
+    readFileSync(path.resolve(__dirname, "..", "weekly-git-agent-setup.example.json"), "utf8"),
   );
 
   assert.deepEqual(validateConfig(raw, CONFIG_PATH).warnings, []);
@@ -141,15 +129,8 @@ test("validateConfig rejects a root that is not an object", () => {
 });
 
 test("validateConfig requires a repositories array", () => {
-  assert.equal(
-    failure({}),
-    `Invalid config file ${CONFIG_PATH}\n  - repositories must be an array of repositories`,
-  );
-
-  assert.match(
-    failure({ repositories: "app" }),
-    /\n {2}- repositories must be an array of repositories, got "app"/,
-  );
+  assert.equal(failure({}), `Invalid config file ${CONFIG_PATH}\n  - repositories must be an array of repositories`);
+  assert.match(failure({ repositories: "app" }), /\n {2}- repositories must be an array of repositories, got "app"/);
 });
 
 test("validateConfig names a repository entry that is not a string or object", () => {
@@ -163,23 +144,11 @@ test("validateConfig names a repository entry that is not a string or object", (
 
 test("validateConfig requires a non-empty path in an object entry", () => {
   const message = failure({
-    repositories: [
-      "/srv/app",
-      { path: "/srv/api" },
-      { name: "x" },
-      { path: 5 },
-    ],
+    repositories: ["/srv/app", { path: "/srv/api" }, { name: "x" }, { path: 5 }],
   });
 
-  assert.ok(
-    message.includes("\n  - repositories[2].path must be a non-empty string\n"),
-  );
-
-  assert.ok(
-    message.includes(
-      "\n  - repositories[3].path must be a non-empty string, got 5",
-    ),
-  );
+  assert.ok(message.includes("\n  - repositories[2].path must be a non-empty string\n"));
+  assert.ok(message.includes("\n  - repositories[3].path must be a non-empty string, got 5"));
 });
 
 test("validateConfig rejects an empty repository path or name", () => {
@@ -210,10 +179,7 @@ test("validateConfig names defaultDays when it is not a number of 1 or more", ()
 });
 
 test("validateConfig accepts a fractional defaultDays above 1", () => {
-  const { config } = validateConfig(
-    { defaultDays: 1.5, repositories: ["/srv/app"] },
-    CONFIG_PATH,
-  );
+  const { config } = validateConfig({ defaultDays: 1.5, repositories: ["/srv/app"] }, CONFIG_PATH);
 
   assert.equal(config.defaultDays, 1.5);
 });
@@ -260,10 +226,7 @@ test("validateConfig warns about unknown keys and drops them", () => {
   const { config, warnings } = validateConfig(
     {
       allBranch: false,
-      repositories: [
-        "/srv/app",
-        { allBranch: true, path: "/srv/api", nmae: "api" },
-      ],
+      repositories: ["/srv/app", { allBranch: true, path: "/srv/api", nmae: "api" }],
     },
     CONFIG_PATH,
   );
@@ -300,10 +263,7 @@ test("validateConfig compares explicit names and directory names", () => {
 test("validateConfig accepts an explicit name that tells two paths apart", () => {
   const { config } = validateConfig(
     {
-      repositories: [
-        "/work/app",
-        { name: "app-personal", path: "/home/me/app" },
-      ],
+      repositories: ["/work/app", { name: "app-personal", path: "/home/me/app" }],
     },
     CONFIG_PATH,
   );

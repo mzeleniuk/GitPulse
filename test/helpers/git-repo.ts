@@ -28,9 +28,7 @@ export const DEFAULT_IDENTITY: Identity = {
 // The path is resolved because Git prints resolved paths, and os.tmpdir() is a
 // symlink on macOS.
 export function createTempDir(): string {
-  const dir = realpathSync(
-    mkdtempSync(path.join(os.tmpdir(), "gitpulse-test-")),
-  );
+  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "gitpulse-test-")));
 
   tempDirs.push(dir);
   return dir;
@@ -85,32 +83,18 @@ export function runGit(
 
 export function initRepo(options: { bare?: boolean } = {}): string {
   const dir = createTempDir();
-
-  runGit(dir, [
-    "init",
-    "--quiet",
-    "--initial-branch=main",
-    ...(options.bare ? ["--bare"] : []),
-  ]);
+  runGit(dir, ["init", "--quiet", "--initial-branch=main", ...(options.bare ? ["--bare"] : [])]);
 
   return dir;
 }
 
 // Makes an empty commit. The message can have a body, and a "#" line in it is
 // kept as written.
-export function commit(
-  repo: string,
-  message: string,
-  options: { date: string; identity?: Identity },
-): string {
-  runGit(
-    repo,
-    ["commit", "--quiet", "--allow-empty", "--cleanup=whitespace", "--file=-"],
-    {
-      ...options,
-      input: message,
-    },
-  );
+export function commit(repo: string, message: string, options: { date: string; identity?: Identity }): string {
+  runGit(repo, ["commit", "--quiet", "--allow-empty", "--cleanup=whitespace", "--file=-"], {
+    ...options,
+    input: message,
+  });
 
   return runGit(repo, ["rev-parse", "HEAD"]).trim();
 }

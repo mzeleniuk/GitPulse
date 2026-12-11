@@ -17,14 +17,7 @@ test("empty output has no commits", () => {
 });
 
 test("parses every field of a record without a body", () => {
-  const output = record(
-    HASH_A,
-    "aaaaaaa",
-    "Ann",
-    "ann@example.com",
-    "2026-05-20T10:00:00+00:00",
-    "Add parser",
-  );
+  const output = record(HASH_A, "aaaaaaa", "Ann", "ann@example.com", "2026-05-20T10:00:00+00:00", "Add parser");
 
   assert.deepEqual(parseGitLog(output, false), [
     {
@@ -53,16 +46,7 @@ test("parses several records separated by newlines", () => {
 });
 
 test("ignores the body field when bodies are not requested", () => {
-  const output = record(
-    HASH_A,
-    "aaaaaaa",
-    "Ann",
-    "a@x.test",
-    "2026-05-20",
-    "Subject",
-    "Body text",
-  );
-
+  const output = record(HASH_A, "aaaaaaa", "Ann", "a@x.test", "2026-05-20", "Subject", "Body text");
   const [commit] = parseGitLog(output, false);
 
   assert.equal(commit?.body, undefined);
@@ -70,30 +54,12 @@ test("ignores the body field when bodies are not requested", () => {
 });
 
 test("keeps a trimmed body when bodies are requested", () => {
-  const output = record(
-    HASH_A,
-    "aaaaaaa",
-    "Ann",
-    "a@x.test",
-    "2026-05-20",
-    "Subject",
-    "\nBody text\n\n",
-  );
-
+  const output = record(HASH_A, "aaaaaaa", "Ann", "a@x.test", "2026-05-20", "Subject", "\nBody text\n\n");
   assert.equal(parseGitLog(output, true)[0]?.body, "Body text");
 });
 
 test("omits the body key when the body is empty", () => {
-  const output = record(
-    HASH_A,
-    "aaaaaaa",
-    "Ann",
-    "a@x.test",
-    "2026-05-20",
-    "Subject",
-    "\n",
-  );
-
+  const output = record(HASH_A, "aaaaaaa", "Ann", "a@x.test", "2026-05-20", "Subject", "\n");
   const [commit] = parseGitLog(output, true);
 
   assert.ok(commit);
@@ -102,32 +68,13 @@ test("omits the body key when the body is empty", () => {
 
 test("keeps blank lines inside a body", () => {
   const body = "First paragraph\n\nSecond paragraph\n\n\nThird paragraph";
-
-  const output = record(
-    HASH_A,
-    "aaaaaaa",
-    "Ann",
-    "a@x.test",
-    "2026-05-20",
-    "Subject",
-    body,
-  );
+  const output = record(HASH_A, "aaaaaaa", "Ann", "a@x.test", "2026-05-20", "Subject", body);
 
   assert.equal(parseGitLog(output, true)[0]?.body, body);
 });
 
 test("a field separator inside a body stays in the body", () => {
-  const output = record(
-    HASH_A,
-    "aaaaaaa",
-    "Ann",
-    "a@x.test",
-    "2026-05-20",
-    "Subject",
-    "left",
-    "right",
-  );
-
+  const output = record(HASH_A, "aaaaaaa", "Ann", "a@x.test", "2026-05-20", "Subject", "left", "right");
   assert.equal(parseGitLog(output, true)[0]?.body, `left${FIELD_SEP}right`);
 });
 

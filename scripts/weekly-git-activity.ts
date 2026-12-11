@@ -1,12 +1,6 @@
 import { parseArgs } from "node:util";
 
-import {
-  collectRepoCommits,
-  commonOptions,
-  resolveRunOptions,
-  runCli,
-  setExitCodeForFailures,
-} from "./cli-common";
+import { collectRepoCommits, commonOptions, resolveRunOptions, runCli, setExitCodeForFailures } from "./cli-common";
 import { loadConfig } from "./config";
 import {
   DAY_MS,
@@ -77,11 +71,7 @@ function describeFilters(filters: Filters): string {
 }
 
 function sameFilters(a: Filters, b: Filters): boolean {
-  return (
-    a.allBranches === b.allBranches &&
-    a.includeMergeCommits === b.includeMergeCommits &&
-    a.author === b.author
-  );
+  return a.allBranches === b.allBranches && a.includeMergeCommits === b.includeMergeCommits && a.author === b.author;
 }
 
 export function toMarkdown(payload: Payload): string {
@@ -98,28 +88,14 @@ export function toMarkdown(payload: Payload): string {
   lines.push(
     `Range: ${formatLocalDateTime(new Date(payload.range.since))} → ${formatLocalDateTime(new Date(payload.range.until))} (local)`,
   );
-  lines.push(
-    `Total: ${payload.totals.commits} commits across ${payload.totals.repositories} repositories`,
-  );
+  lines.push(`Total: ${payload.totals.commits} commits across ${payload.totals.repositories} repositories`);
 
   if (payload.filters.author) {
     lines.push(`Author filter: \`${payload.filters.author}\``);
   }
 
-  lines.push(
-    `Merge commits: ${
-      payload.filters.includeMergeCommits ? "included" : "excluded"
-    }`,
-  );
-
-  lines.push(
-    `Branches: ${
-      payload.filters.allBranches
-        ? "local and remote branches"
-        : "current branch only"
-    }`,
-  );
-
+  lines.push(`Merge commits: ${payload.filters.includeMergeCommits ? "included" : "excluded"}`);
+  lines.push(`Branches: ${payload.filters.allBranches ? "local and remote branches" : "current branch only"}`);
   lines.push("");
 
   for (const repo of payload.repositories) {
@@ -157,9 +133,7 @@ export function toMarkdown(payload: Payload): string {
 
     for (const commit of repo.commits) {
       const date = commit.date.slice(0, 10);
-      commitLines.push(
-        `- ${date} ${commit.shortHash} ${commit.subject} — ${commit.authorName}`,
-      );
+      commitLines.push(`- ${date} ${commit.shortHash} ${commit.subject} — ${commit.authorName}`);
 
       if (commit.body) {
         const bodyLines = commit.body
@@ -218,11 +192,9 @@ async function main() {
     maxCommits: 500,
   });
 
-  const collected = await collectRepoCommits(
-    filterRepos(config, run.requestedRepoSet),
-    run,
-    { includeBodies: values.bodies ?? false },
-  );
+  const collected = await collectRepoCommits(filterRepos(config, run.requestedRepoSet), run, {
+    includeBodies: values.bodies ?? false,
+  });
 
   const results: RepoResult[] = collected.map((repo) => {
     if ("error" in repo) {

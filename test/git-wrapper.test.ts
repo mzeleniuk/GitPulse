@@ -3,13 +3,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import {
-  fetchRepo,
-  FETCH_TIMEOUT_MS,
-  getRemoteUrl,
-  getRepoRoot,
-  git,
-} from "../scripts/git-activity";
+import { fetchRepo, FETCH_TIMEOUT_MS, getRemoteUrl, getRepoRoot, git } from "../scripts/git-activity";
 import { commit, createTempDir, initRepo, runGit } from "./helpers/git-repo";
 
 const DATE = "2026-05-01T10:00:00+00:00";
@@ -24,14 +18,11 @@ test("git returns stdout", async () => {
 test("git throws with the command and the Git error output", async () => {
   const repo = initRepo();
 
-  await assert.rejects(
-    git(repo, ["rev-parse", "--verify", "missing-ref"]),
-    (error: Error) => {
-      assert.match(error.message, /rev-parse --verify missing-ref failed/);
-      assert.match(error.message, /fatal|Needed a single revision/i);
-      return true;
-    },
-  );
+  await assert.rejects(git(repo, ["rev-parse", "--verify", "missing-ref"]), (error: Error) => {
+    assert.match(error.message, /rev-parse --verify missing-ref failed/);
+    assert.match(error.message, /fatal|Needed a single revision/i);
+    return true;
+  });
 });
 
 test("git with allowFailure returns the output instead of throwing", async () => {
@@ -102,13 +93,7 @@ test("getRemoteUrl returns the origin URL", async () => {
 
 test("getRemoteUrl removes credentials embedded in the origin URL", async () => {
   const repo = initRepo();
-
-  runGit(repo, [
-    "remote",
-    "add",
-    "origin",
-    "https://user:ghp_secret@github.com/org/repo.git",
-  ]);
+  runGit(repo, ["remote", "add", "origin", "https://user:ghp_secret@github.com/org/repo.git"]);
 
   const url = await getRemoteUrl(repo);
 
@@ -135,10 +120,7 @@ test("fetchRepo fetches from a reachable remote", async () => {
   runGit(work, ["push", "--quiet", "origin", "main"]);
 
   assert.equal(await fetchRepo(clone), undefined);
-  assert.equal(
-    runGit(clone, ["log", "--format=%s", "origin/main"]).trim(),
-    "Newer work\nShared work",
-  );
+  assert.equal(runGit(clone, ["log", "--format=%s", "origin/main"]).trim(), "Newer work\nShared work");
 });
 
 test("fetchRepo returns a warning for an unreachable remote and does not throw", async () => {

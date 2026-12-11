@@ -15,13 +15,7 @@ import {
 } from "../scripts/cli-common";
 import { truncationMessage } from "../scripts/git-activity";
 import { Config, Repo, RepoCommits } from "../scripts/types";
-import {
-  commit,
-  createTempDir,
-  type Identity,
-  initRepo,
-  runGit,
-} from "./helpers/git-repo";
+import { commit, createTempDir, type Identity, initRepo, runGit } from "./helpers/git-repo";
 
 const ANN: Identity = { email: "ann@example.com", name: "Ann" };
 const BOB: Identity = { email: "bob@example.com", name: "Bob" };
@@ -58,19 +52,7 @@ afterEach(() => {
 
 describe("commonOptions", () => {
   test("parse the flags both scripts share", () => {
-    const values = parse([
-      "--config",
-      "a.json",
-      "-a",
-      "Ann",
-      "-a",
-      "Bob",
-      "-r",
-      "app,api",
-      "--fetch",
-      "--max",
-      "9",
-    ]);
+    const values = parse(["--config", "a.json", "-a", "Ann", "-a", "Bob", "-r", "app,api", "--fetch", "--max", "9"]);
 
     assert.equal(values.config, "a.json");
     assert.deepEqual(values.author, ["Ann", "Bob"]);
@@ -158,10 +140,7 @@ describe("resolveRunOptions", () => {
   });
 
   test("reject a range that is not in order", () => {
-    assert.throws(
-      () => resolve(["--since", "2026-05-27", "--until", "2026-05-20"]),
-      /must be before/,
-    );
+    assert.throws(() => resolve(["--since", "2026-05-27", "--until", "2026-05-20"]), /must be before/);
   });
 
   test("validate --max and keep the script default", () => {
@@ -186,34 +165,24 @@ describe("resolveRunOptions", () => {
       includeMergeCommits: true,
     });
 
-    assert.deepEqual(
-      resolve(["--no-merges", "--all-branches"], config).filters,
-      { allBranches: true, includeMergeCommits: false },
-    );
+    assert.deepEqual(resolve(["--no-merges", "--all-branches"], config).filters, {
+      allBranches: true,
+      includeMergeCommits: false,
+    });
 
-    assert.deepEqual(
-      resolve(["--include-merges", "--current-branch"]).filters,
-      { allBranches: false, includeMergeCommits: true },
-    );
+    assert.deepEqual(resolve(["--include-merges", "--current-branch"]).filters, {
+      allBranches: false,
+      includeMergeCommits: true,
+    });
   });
 
   test("reject a flag and an alias that disagree", () => {
-    assert.throws(
-      () => resolve(["--merges", "--no-include-merges"]),
-      /Conflicting options for merge commits/,
-    );
-
-    assert.throws(
-      () => resolve(["--all-branches", "--current-branch"]),
-      /Conflicting options for branch scope/,
-    );
+    assert.throws(() => resolve(["--merges", "--no-include-merges"]), /Conflicting options for merge commits/);
+    assert.throws(() => resolve(["--all-branches", "--current-branch"]), /Conflicting options for branch scope/);
   });
 
   test("read one --author as a regex and repeated values as literals", () => {
-    assert.equal(
-      resolve(["-a", "ann@example.com|Bob"]).cli.author,
-      "ann@example.com|Bob",
-    );
+    assert.equal(resolve(["-a", "ann@example.com|Bob"]).cli.author, "ann@example.com|Bob");
     assert.equal(
       resolve(["-a", "Ann (Work)", "-a", "b+c@example.com"]).cli.author,
       "Ann \\(Work\\)|b\\+c@example\\.com",
@@ -228,10 +197,7 @@ describe("resolveRunOptions", () => {
   });
 
   test("turn --repos into a set", () => {
-    assert.deepEqual(
-      resolve(["--repos", "app, api"]).requestedRepoSet,
-      new Set(["app", "api"]),
-    );
+    assert.deepEqual(resolve(["--repos", "app, api"]).requestedRepoSet, new Set(["app", "api"]));
   });
 
   test("let --no-emails win over redactEmails in the config", () => {
@@ -268,10 +234,7 @@ describe("resolveRepoOptions", () => {
   });
 
   test("let the CLI win over the repository", () => {
-    const run = resolve(
-      ["--all-branches", "--no-merges", "--author", "Cy"],
-      config,
-    );
+    const run = resolve(["--all-branches", "--no-merges", "--author", "Cy"], config);
 
     assert.deepEqual(resolveRepoOptions(repo, run), {
       allBranches: true,
@@ -320,13 +283,7 @@ describe("collectRepoCommits", () => {
       identity: ANN,
     });
 
-    runGit(alpha, [
-      "remote",
-      "add",
-      "origin",
-      "https://user:ghp_secret@example.com/org/alpha.git",
-    ]);
-
+    runGit(alpha, ["remote", "add", "origin", "https://user:ghp_secret@example.com/org/alpha.git"]);
     beta = initRepo();
 
     commit(beta, "Beta work", {
@@ -341,13 +298,7 @@ describe("collectRepoCommits", () => {
       identity: ANN,
     });
 
-    runGit(broken, [
-      "remote",
-      "add",
-      "origin",
-      path.join(createTempDir(), "nope.git"),
-    ]);
-
+    runGit(broken, ["remote", "add", "origin", path.join(createTempDir(), "nope.git")]);
     missing = path.join(createTempDir(), "missing");
   });
 
@@ -412,10 +363,7 @@ describe("collectRepoCommits", () => {
 
     mkdirSync(subdirectory);
 
-    const entry = onlyEntry(
-      await collect([{ name: "alpha", path: subdirectory }]),
-    );
-
+    const entry = onlyEntry(await collect([{ name: "alpha", path: subdirectory }]));
     assert.equal(entry.path, alpha);
   });
 
@@ -441,16 +389,11 @@ describe("collectRepoCommits", () => {
       without.commits.some((entry) => "body" in entry),
       false,
     );
-    assert.equal(
-      withBodies.commits.find((entry) => entry.subject === "Add report")?.body,
-      "Body line",
-    );
+    assert.equal(withBodies.commits.find((entry) => entry.subject === "Add report")?.body, "Body line");
   });
 
   test("applies the per-repository filters", async () => {
-    const entry = onlyEntry(
-      await collect([{ author: "Bob", name: "alpha", path: alpha }]),
-    );
+    const entry = onlyEntry(await collect([{ author: "Bob", name: "alpha", path: alpha }]));
 
     assert.deepEqual(entry.filters, {
       allBranches: true,
@@ -464,12 +407,7 @@ describe("collectRepoCommits", () => {
   });
 
   test("lets the CLI author win over the repository author", async () => {
-    const entry = onlyEntry(
-      await collect(
-        [{ author: "Bob", name: "alpha", path: alpha }],
-        ["--author", "Ann"],
-      ),
-    );
+    const entry = onlyEntry(await collect([{ author: "Bob", name: "alpha", path: alpha }], ["--author", "Ann"]));
 
     assert.deepEqual(
       entry.commits.map((commitEntry) => commitEntry.subject),
@@ -505,10 +443,7 @@ describe("collectRepoCommits", () => {
 
   test("keeps the newest commits and warns on stderr when --max cuts", async () => {
     const errors = mock.method(console, "error", () => {});
-
-    const entry = onlyEntry(
-      await collect([{ name: "alpha", path: alpha }], ["--max", "2"]),
-    );
+    const entry = onlyEntry(await collect([{ name: "alpha", path: alpha }], ["--max", "2"]));
 
     assert.equal(entry.truncated, true);
     assert.deepEqual(
@@ -528,10 +463,7 @@ describe("collectRepoCommits", () => {
 
   test("turns a failed fetch into a warning and still reads the log", async () => {
     const errors = mock.method(console, "error", () => {});
-
-    const entry = onlyEntry(
-      await collect([{ name: "broken", path: broken }], ["--fetch"]),
-    );
+    const entry = onlyEntry(await collect([{ name: "broken", path: broken }], ["--fetch"]));
 
     assert.equal(entry.warnings.length, 1);
     assert.match(entry.warnings[0] ?? "", /^git fetch failed: /);
@@ -603,9 +535,7 @@ describe("runCli", () => {
   test("prints the message of an error and exits with code 1", async () => {
     const errors = mock.method(console, "error", () => {});
 
-    const exits = await runAndWait(async () => {
-      throw new Error("Config file not found: x.json");
-    });
+    const exits = await runAndWait(() => Promise.reject(new Error("Config file not found: x.json")));
 
     assert.deepEqual(exits, [1]);
     assert.deepEqual(stderrLines(errors), ["Config file not found: x.json"]);
@@ -613,6 +543,7 @@ describe("runCli", () => {
 
   test("prints a thrown value that is not an Error", async () => {
     const errors = mock.method(console, "error", () => {});
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the case under test is a rejection that is not an Error
     const exits = await runAndWait(() => Promise.reject("plain text"));
 
     assert.deepEqual(exits, [1]);

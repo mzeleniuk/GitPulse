@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  aggregateRepoAttributionStats,
-  parseClaudeAttribution,
-} from "../scripts/claude-attribution";
+import { aggregateRepoAttributionStats, parseClaudeAttribution } from "../scripts/claude-attribution";
 import { CLAUDE_TRAILER, makeCommit } from "./helpers/fixtures";
 
 test("no body means no attribution", () => {
@@ -24,61 +21,38 @@ test("one Claude trailer gives the model name", () => {
 });
 
 test("the model name keeps text in parentheses", () => {
-  assert.deepEqual(
-    parseClaudeAttribution(
-      "Co-Authored-By: Claude Opus 4.5 (1M context) <noreply@anthropic.com>",
-    ),
-    { model: "Claude Opus 4.5 (1M context)" },
-  );
+  assert.deepEqual(parseClaudeAttribution("Co-Authored-By: Claude Opus 4.5 (1M context) <noreply@anthropic.com>"), {
+    model: "Claude Opus 4.5 (1M context)",
+  });
 });
 
 test("the trailer key is case insensitive", () => {
-  assert.deepEqual(
-    parseClaudeAttribution(
-      "co-authored-by: Claude Sonnet 4.5 <noreply@anthropic.com>",
-    ),
-    { model: "Claude Sonnet 4.5" },
-  );
+  assert.deepEqual(parseClaudeAttribution("co-authored-by: Claude Sonnet 4.5 <noreply@anthropic.com>"), {
+    model: "Claude Sonnet 4.5",
+  });
 
-  assert.deepEqual(
-    parseClaudeAttribution(
-      "CO-AUTHORED-BY: Claude Haiku <noreply@anthropic.com>",
-    ),
-    { model: "Claude Haiku" },
-  );
+  assert.deepEqual(parseClaudeAttribution("CO-AUTHORED-BY: Claude Haiku <noreply@anthropic.com>"), {
+    model: "Claude Haiku",
+  });
 });
 
 test("a trailer for another email is not attribution", () => {
-  assert.equal(
-    parseClaudeAttribution("Co-Authored-By: Ann <ann@example.com>"),
-    null,
-  );
-
-  assert.equal(
-    parseClaudeAttribution(
-      "Co-Authored-By: Claude <noreply@anthropic.example.com>",
-    ),
-    null,
-  );
+  assert.equal(parseClaudeAttribution("Co-Authored-By: Ann <ann@example.com>"), null);
+  assert.equal(parseClaudeAttribution("Co-Authored-By: Claude <noreply@anthropic.example.com>"), null);
 });
 
 test("a Claude trailer after other trailers is found", () => {
-  const body = [
-    "Signed-off-by: Ann <ann@example.com>",
-    "Co-Authored-By: Bob <bob@example.com>",
-    CLAUDE_TRAILER,
-  ].join("\n");
+  const body = ["Signed-off-by: Ann <ann@example.com>", "Co-Authored-By: Bob <bob@example.com>", CLAUDE_TRAILER].join(
+    "\n",
+  );
 
   assert.deepEqual(parseClaudeAttribution(body), { model: "Claude Opus 4.5" });
 });
 
 test("a trailer with trailing spaces still matches", () => {
-  assert.deepEqual(
-    parseClaudeAttribution(
-      "Co-Authored-By: Claude Opus  <noreply@anthropic.com>  ",
-    ),
-    { model: "Claude Opus" },
-  );
+  assert.deepEqual(parseClaudeAttribution("Co-Authored-By: Claude Opus  <noreply@anthropic.com>  "), {
+    model: "Claude Opus",
+  });
 });
 
 test("zero commits give zero totals and empty lists", () => {
@@ -92,10 +66,7 @@ test("zero commits give zero totals and empty lists", () => {
 });
 
 test("commits without a trailer count toward the total only", () => {
-  const stats = aggregateRepoAttributionStats([
-    makeCommit({ body: "Plain body" }),
-    makeCommit(),
-  ]);
+  const stats = aggregateRepoAttributionStats([makeCommit({ body: "Plain body" }), makeCommit()]);
 
   assert.equal(stats.totalCommits, 2);
   assert.equal(stats.attributedCommits, 0);
@@ -132,11 +103,7 @@ test("mixed models are counted per model and share one total", () => {
 });
 
 test("percentages round to one decimal place", () => {
-  const stats = aggregateRepoAttributionStats([
-    makeCommit({ body: CLAUDE_TRAILER }),
-    makeCommit(),
-    makeCommit(),
-  ]);
+  const stats = aggregateRepoAttributionStats([makeCommit({ body: CLAUDE_TRAILER }), makeCommit(), makeCommit()]);
 
   assert.equal(stats.attributionRate, 33.3);
   assert.equal(stats.byModel[0]?.percentOfTotal, 33.3);

@@ -3,19 +3,9 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { before, describe, test } from "node:test";
 
-import {
-  normalizeAuthorFilter,
-  readCommits,
-  resolveCliAuthor,
-} from "../scripts/git-activity";
+import { normalizeAuthorFilter, readCommits, resolveCliAuthor } from "../scripts/git-activity";
 import { Commit } from "../scripts/types";
-import {
-  commit,
-  type Identity,
-  initRepo,
-  merge,
-  runGit,
-} from "./helpers/git-repo";
+import { commit, type Identity, initRepo, merge, runGit } from "./helpers/git-repo";
 
 const WIDE_RANGE = {
   since: new Date("2026-01-01T00:00:00Z"),
@@ -87,12 +77,7 @@ describe("author filters", () => {
   test("without a filter every commit is listed, oldest first", async () => {
     const { commits, truncated } = await read();
 
-    assert.deepEqual(subjects(commits), [
-      "Add parser",
-      "Fix bug",
-      "Plus look-alike",
-      "Dot look-alike",
-    ]);
+    assert.deepEqual(subjects(commits), ["Add parser", "Fix bug", "Plus look-alike", "Dot look-alike"]);
     assert.equal(truncated, false);
   });
 
@@ -124,50 +109,34 @@ describe("author filters", () => {
   });
 
   test("the match ignores case in the name and the email", async () => {
-    assert.deepEqual(subjects((await read("JANE@EXAMPLE.COM")).commits), [
-      "Fix bug",
-    ]);
-
+    assert.deepEqual(subjects((await read("JANE@EXAMPLE.COM")).commits), ["Fix bug"]);
     assert.deepEqual(subjects((await read("jane")).commits), ["Fix bug"]);
   });
 
   test("a config author with ( ) + and . matches that author only", async () => {
-    const author = normalizeAuthorFilter([
-      "John (Work) <john+git@example.com>",
-    ]);
+    const author = normalizeAuthorFilter(["John (Work) <john+git@example.com>"]);
 
     assert.ok(author);
     assert.deepEqual(subjects((await read(author)).commits), ["Add parser"]);
   });
 
   test("a config author list matches each entry literally", async () => {
-    const author = normalizeAuthorFilter([
-      "john+git@example.com",
-      "jane@example.com",
-    ]);
+    const author = normalizeAuthorFilter(["john+git@example.com", "jane@example.com"]);
 
     assert.ok(author);
-    assert.deepEqual(subjects((await read(author)).commits), [
-      "Add parser",
-      "Fix bug",
-    ]);
+    assert.deepEqual(subjects((await read(author)).commits), ["Add parser", "Fix bug"]);
   });
 
   test("repeated --author values match literally", async () => {
     const author = resolveCliAuthor(["john+git@example.com", "Jane"]);
 
     assert.ok(author);
-    assert.deepEqual(subjects((await read(author)).commits), [
-      "Add parser",
-      "Fix bug",
-    ]);
+    assert.deepEqual(subjects((await read(author)).commits), ["Add parser", "Fix bug"]);
   });
 
   test("an unescaped + is a regex operator, so it misses the literal address", async () => {
     // This is why a single --author value is documented as a regex.
-    assert.deepEqual(subjects((await read("john+git@example.com")).commits), [
-      "Plus look-alike",
-    ]);
+    assert.deepEqual(subjects((await read("john+git@example.com")).commits), ["Plus look-alike"]);
   });
 
   test("a blank author filter is ignored", async () => {
@@ -262,10 +231,7 @@ describe("merges and branches", () => {
     runGit(repo, ["update-ref", "refs/remotes/origin/remote-only", remoteOnly]);
   });
 
-  function read(options: {
-    allBranches: boolean;
-    includeMergeCommits: boolean;
-  }) {
+  function read(options: { allBranches: boolean; includeMergeCommits: boolean }) {
     return readCommits({ ...BASE_OPTIONS, ...options, repoPath: repo });
   }
 
@@ -275,11 +241,7 @@ describe("merges and branches", () => {
       includeMergeCommits: false,
     });
 
-    assert.deepEqual(subjects(commits), [
-      "Base work",
-      "Feature work",
-      "Main work",
-    ]);
+    assert.deepEqual(subjects(commits), ["Base work", "Feature work", "Main work"]);
   });
 
   test("the current branch with merges includes the merge commit", async () => {
@@ -288,12 +250,7 @@ describe("merges and branches", () => {
       includeMergeCommits: true,
     });
 
-    assert.deepEqual(subjects(commits), [
-      "Base work",
-      "Feature work",
-      "Main work",
-      "Merge feature",
-    ]);
+    assert.deepEqual(subjects(commits), ["Base work", "Feature work", "Main work", "Merge feature"]);
   });
 
   test("all branches adds local and remote tracking branches", async () => {
@@ -302,13 +259,7 @@ describe("merges and branches", () => {
       includeMergeCommits: false,
     });
 
-    assert.deepEqual(subjects(commits), [
-      "Base work",
-      "Feature work",
-      "Main work",
-      "Side work",
-      "Remote only work",
-    ]);
+    assert.deepEqual(subjects(commits), ["Base work", "Feature work", "Main work", "Side work", "Remote only work"]);
   });
 
   test("all branches with merges adds the merge commit as well", async () => {
@@ -386,12 +337,7 @@ describe("--max", () => {
   test("one under the limit is truncated by one", async () => {
     const { commits, truncated } = await read(4);
 
-    assert.deepEqual(subjects(commits), [
-      "Commit 2",
-      "Commit 3",
-      "Commit 4",
-      "Commit 5",
-    ]);
+    assert.deepEqual(subjects(commits), ["Commit 2", "Commit 3", "Commit 4", "Commit 5"]);
     assert.equal(truncated, true);
   });
 

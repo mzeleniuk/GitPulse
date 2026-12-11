@@ -14,13 +14,7 @@ const CONFIG_KEYS: readonly (keyof Config)[] = [
   "repositories",
 ];
 
-const REPO_KEYS = [
-  "allBranches",
-  "author",
-  "includeMergeCommits",
-  "name",
-  "path",
-];
+const REPO_KEYS = ["allBranches", "author", "includeMergeCommits", "name", "path"];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -40,9 +34,7 @@ function describe(value: unknown): string {
 }
 
 function mustBe(at: string, expected: string, value: unknown): string {
-  return `${at} must be ${expected}${
-    value === undefined ? "" : `, got ${describe(value)}`
-  }`;
+  return `${at} must be ${expected}${value === undefined ? "" : `, got ${describe(value)}`}`;
 }
 
 function warnUnknownKeys(
@@ -105,11 +97,7 @@ function readAuthor(
   return authors;
 }
 
-function readRepoEntry(
-  entry: unknown,
-  index: number,
-  report: Report,
-): RepoInput | undefined {
+function readRepoEntry(entry: unknown, index: number, report: Report): RepoInput | undefined {
   const at = `repositories[${index}]`;
 
   if (typeof entry === "string") {
@@ -120,10 +108,7 @@ function readRepoEntry(
   }
 
   if (!isRecord(entry)) {
-    report.problems.push(
-      mustBe(at, 'a path string or an object with a "path" key', entry),
-    );
-
+    report.problems.push(mustBe(at, 'a path string or an object with a "path" key', entry));
     return undefined;
   }
 
@@ -143,12 +128,7 @@ function readRepoEntry(
 
   const allBranches = readBoolean(entry, "allBranches", prefix, report);
   const author = readAuthor(entry, "author", prefix, report);
-  const includeMergeCommits = readBoolean(
-    entry,
-    "includeMergeCommits",
-    prefix,
-    report,
-  );
+  const includeMergeCommits = readBoolean(entry, "includeMergeCommits", prefix, report);
 
   if (!isNonEmptyString(path) || report.problems.length > problemsBefore) {
     return undefined;
@@ -164,10 +144,7 @@ function readRepoEntry(
 }
 
 // --repos matches a repository by name, so two repositories with the same name cannot be told apart.
-function reportDuplicateNames(
-  entries: (RepoInput | undefined)[],
-  report: Report,
-): void {
+function reportDuplicateNames(entries: (RepoInput | undefined)[], report: Report): void {
   const firstIndexByName = new Map<string, number>();
 
   entries.forEach((entry, index) => {
@@ -197,36 +174,23 @@ function readConfig(raw: unknown, report: Report): Config | undefined {
 
   const allBranches = readBoolean(raw, "allBranches", "", report);
   const defaultAuthor = readAuthor(raw, "defaultAuthor", "", report);
-  const includeMergeCommits = readBoolean(
-    raw,
-    "includeMergeCommits",
-    "",
-    report,
-  );
+  const includeMergeCommits = readBoolean(raw, "includeMergeCommits", "", report);
   const redactEmails = readBoolean(raw, "redactEmails", "", report);
   const { defaultDays } = raw;
 
   if (
     defaultDays !== undefined &&
-    (typeof defaultDays !== "number" ||
-      !Number.isFinite(defaultDays) ||
-      defaultDays < 1)
+    (typeof defaultDays !== "number" || !Number.isFinite(defaultDays) || defaultDays < 1)
   ) {
-    report.problems.push(
-      mustBe("defaultDays", "a number of 1 or more", defaultDays),
-    );
+    report.problems.push(mustBe("defaultDays", "a number of 1 or more", defaultDays));
   }
 
   let repositories: RepoInput[] = [];
 
   if (!Array.isArray(raw.repositories)) {
-    report.problems.push(
-      mustBe("repositories", "an array of repositories", raw.repositories),
-    );
+    report.problems.push(mustBe("repositories", "an array of repositories", raw.repositories));
   } else {
-    const entries = raw.repositories.map((entry: unknown, index) =>
-      readRepoEntry(entry, index, report),
-    );
+    const entries = raw.repositories.map((entry: unknown, index) => readRepoEntry(entry, index, report));
 
     reportDuplicateNames(entries, report);
     repositories = entries.filter((entry) => entry !== undefined);
@@ -245,26 +209,19 @@ function readConfig(raw: unknown, report: Report): Config | undefined {
 // Checks the parsed config and returns it without unknown keys. Throws one
 // error that lists every problem with its JSON path. Unknown keys come back as
 // warnings.
-export function validateConfig(
-  raw: unknown,
-  configPath: string,
-): { config: Config; warnings: string[] } {
+export function validateConfig(raw: unknown, configPath: string): { config: Config; warnings: string[] } {
   const report: Report = { problems: [], warnings: [] };
   const config = readConfig(raw, report);
 
   if (report.problems.length || config === undefined) {
     throw new Error(
-      `Invalid config file ${configPath}\n${report.problems
-        .map((problem) => `  - ${problem}`)
-        .join("\n")}`,
+      `Invalid config file ${configPath}\n${report.problems.map((problem) => `  - ${problem}`).join("\n")}`,
     );
   }
 
   return {
     config,
-    warnings: report.warnings.map(
-      (warning) => `Warning: config file ${configPath}: ${warning}`,
-    ),
+    warnings: report.warnings.map((warning) => `Warning: config file ${configPath}: ${warning}`),
   };
 }
 
@@ -278,10 +235,7 @@ export function loadConfig(configPath: string): Config {
   try {
     text = readFileSync(configPath, "utf8");
   } catch (error) {
-    throw new Error(
-      `Cannot read config file ${configPath}: ${errorMessage(error)}`,
-      { cause: error },
-    );
+    throw new Error(`Cannot read config file ${configPath}: ${errorMessage(error)}`, { cause: error });
   }
 
   let raw: unknown;
@@ -289,10 +243,7 @@ export function loadConfig(configPath: string): Config {
   try {
     raw = JSON.parse(text);
   } catch (error) {
-    throw new Error(
-      `Invalid JSON in config file ${configPath}: ${errorMessage(error)}`,
-      { cause: error },
-    );
+    throw new Error(`Invalid JSON in config file ${configPath}: ${errorMessage(error)}`, { cause: error });
   }
 
   const { config, warnings } = validateConfig(raw, configPath);
