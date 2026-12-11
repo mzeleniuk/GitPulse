@@ -13,12 +13,19 @@ export const FIELD_SEP = "\x1f";
 export const RECORD_SEP = "\x1e";
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
-export function asString(value: unknown): string | undefined {
-  return typeof value === "string" ? value : undefined;
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
-export function asBoolean(value: unknown): boolean {
-  return value === true;
+// The fields execFile adds to the error it rejects with.
+type ExecError = { killed?: unknown; stderr?: unknown; stdout?: unknown };
+
+function isExecError(error: unknown): error is ExecError {
+  return typeof error === "object" && error !== null;
+}
+
+function outputText(value: unknown): string {
+  return value ? String(value) : "";
 }
 
 function escapeRegex(value: string): string {
@@ -189,11 +196,9 @@ export function parseDate(
   let date: Date;
 
   if (match) {
-    const [year, month, day] = match.slice(1).map(Number) as [
-      number,
-      number,
-      number,
-    ];
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
 
     date = new Date(year, month - 1, day);
 
@@ -283,15 +288,17 @@ export async function git(
     });
 
     return result.stdout;
-  } catch (error: any) {
+  } catch (error) {
+    const failure: ExecError = isExecError(error) ? error : {};
+    const stdout = outputText(failure.stdout);
+
     if (options.allowFailure) {
-      return error?.stdout || "";
+      return stdout;
     }
 
-    const stderr = error?.stderr ? String(error.stderr) : "";
-    const stdout = error?.stdout ? String(error.stdout) : "";
+    const stderr = outputText(failure.stderr);
     const timedOut =
-      options.timeoutMs !== undefined && error?.killed === true
+      options.timeoutMs !== undefined && failure.killed === true
         ? `timed out after ${options.timeoutMs / 1000} seconds\n`
         : "";
 
@@ -312,9 +319,8 @@ export async function fetchRepo(repoPath: string): Promise<string | undefined> {
     });
 
     return undefined;
-  } catch (error: any) {
-    const message = error?.message ? String(error.message) : String(error);
-    const detail = message
+  } catch (error) {
+    const detail = errorMessage(error)
       .split("\n")
       .slice(1)
       .map((line) => line.trim())

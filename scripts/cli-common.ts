@@ -2,6 +2,7 @@ import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 
 import {
   assertRangeOrder,
+  errorMessage,
   fetchRepo,
   getRemoteUrl,
   getRepoRoot,
@@ -71,10 +72,6 @@ export const commonOptions = {
 type CommonValues = ReturnType<
   typeof parseArgs<{ allowNegative: true; options: typeof commonOptions }>
 >["values"];
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 // Resolves the values shared by both scripts against the config. Each script
 // passes its own default for the range and for --max. Without --since, the

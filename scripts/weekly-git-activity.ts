@@ -9,8 +9,6 @@ import {
 } from "./cli-common";
 import { loadConfig } from "./config";
 import {
-  asBoolean,
-  asString,
   DAY_MS,
   fenceCodeBlock,
   filterRepos,
@@ -128,7 +126,7 @@ export function toMarkdown(payload: Payload): string {
     lines.push(`## ${repo.name}`);
     lines.push("");
 
-    if (repo.error) {
+    if ("error" in repo) {
       lines.push(`Error: ${repo.error}`);
       lines.push("");
       continue;
@@ -200,12 +198,12 @@ async function main() {
     },
   });
 
-  if (asBoolean(values.help)) {
+  if (values.help) {
     showHelp();
     return;
   }
 
-  const config = loadConfig(resolveConfigPath(asString(values.config)));
+  const config = loadConfig(resolveConfigPath(values.config));
 
   const run = resolveRunOptions(values, config, {
     defaultRange: (until) => {
@@ -223,7 +221,7 @@ async function main() {
   const collected = await collectRepoCommits(
     filterRepos(config, run.requestedRepoSet),
     run,
-    { includeBodies: asBoolean(values.bodies) },
+    { includeBodies: values.bodies ?? false },
   );
 
   const results: RepoResult[] = collected.map((repo) => {
@@ -264,7 +262,7 @@ async function main() {
     repositories: results,
   };
 
-  if (asBoolean(values.json)) {
+  if (values.json) {
     console.log(JSON.stringify(payload, null, 2));
   } else {
     console.log(toMarkdown(payload));

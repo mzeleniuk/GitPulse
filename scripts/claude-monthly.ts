@@ -10,13 +10,12 @@ import {
 } from "./cli-common";
 import { loadConfig } from "./config";
 import {
-  asBoolean,
-  asString,
   filterRepos,
   formatLocalDateTime,
   resolveConfigPath,
   truncationMessage,
 } from "./git-activity";
+import { RepoAttributionResult } from "./types";
 
 function showHelp() {
   console.log(`
@@ -59,14 +58,6 @@ function startOfCurrentMonth(reference: Date): Date {
   return new Date(reference.getFullYear(), reference.getMonth(), 1, 0, 0, 0, 0);
 }
 
-export type RepoAttributionResult = {
-  name: string;
-  error?: string;
-  stats?: ReturnType<typeof aggregateRepoAttributionStats>;
-  truncated?: boolean;
-  warnings?: string[];
-};
-
 export function formatReport(
   since: Date,
   until: Date,
@@ -83,7 +74,7 @@ export function formatReport(
   for (const result of results) {
     lines.push(`=== ${result.name} ===`);
 
-    if (result.error) {
+    if ("error" in result) {
       lines.push(`Error: ${result.error}`);
       lines.push("");
       continue;
@@ -93,7 +84,7 @@ export function formatReport(
       lines.push(`Warning: ${warning}`);
     }
 
-    const stats = result.stats!;
+    const { stats } = result;
 
     lines.push(
       `Commits: ${stats.totalCommits} total, ${stats.attributedCommits} with Claude attribution (${stats.attributionRate.toFixed(1)}%)`,
@@ -142,12 +133,12 @@ async function main() {
     options: commonOptions,
   });
 
-  if (asBoolean(values.help)) {
+  if (values.help) {
     showHelp();
     return;
   }
 
-  const config = loadConfig(resolveConfigPath(asString(values.config)));
+  const config = loadConfig(resolveConfigPath(values.config));
 
   const run = resolveRunOptions(values, config, {
     defaultRange: (until) => ({

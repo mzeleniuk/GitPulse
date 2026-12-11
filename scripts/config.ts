@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 
-import { normalizeRepo } from "./git-activity";
+import { errorMessage, normalizeRepo } from "./git-activity";
 import { Config, RepoInput } from "./types";
 
 type Report = { problems: string[]; warnings: string[] };
@@ -21,10 +21,6 @@ const REPO_KEYS = [
   "name",
   "path",
 ];
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

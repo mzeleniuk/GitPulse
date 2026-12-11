@@ -1,6 +1,6 @@
 {
   "name": "git-pulse",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "description": "CLI for reporting Git activity and Claude commit attribution across multiple repositories.",
   "private": true,
   "repository": {

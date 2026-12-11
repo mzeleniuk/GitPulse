@@ -54,13 +54,19 @@ export type Payload = {
   totals: { commits: number; repositories: number };
 };
 
-export type Repo = {
-  allBranches?: boolean;
-  author?: string | string[];
-  includeMergeCommits?: boolean;
+export type Repo = RepoOptions & {
   name: string;
   path: string;
 };
+
+export type RepoAttributionResult =
+  | { error: string; name: string }
+  | {
+      name: string;
+      stats: RepoAttributionStats;
+      truncated?: boolean;
+      warnings?: string[];
+    };
 
 export type RepoAttributionStats = {
   attributedCommits: number;
@@ -84,25 +90,29 @@ export type RepoCommits =
 
 export type RepoInput =
   | string
-  | {
-      allBranches?: boolean;
-      author?: string | string[];
-      includeMergeCommits?: boolean;
+  | (RepoOptions & {
       name?: string;
       path: string;
-    };
+    });
 
-export type RepoResult = {
-  commitCount: number;
-  commits: Commit[];
-  error?: string;
-  filters?: Filters;
-  name: string;
-  path: string;
-  remoteUrl?: string;
-  truncated?: boolean;
-  warnings?: string[];
+export type RepoOptions = {
+  allBranches?: boolean;
+  author?: string | string[];
+  includeMergeCommits?: boolean;
 };
+
+export type RepoResult =
+  | { commitCount: 0; commits: []; error: string; name: string; path: string }
+  | {
+      commitCount: number;
+      commits: Commit[];
+      filters?: Filters;
+      name: string;
+      path: string;
+      remoteUrl?: string;
+      truncated?: boolean;
+      warnings?: string[];
+    };
 
 export type RunOptions = {
   cli: CliFilters;
