@@ -1,0 +1,57 @@
+# GitPulse
+
+GitPulse is a TypeScript CLI. It reads a JSON config that lists local Git repositories, runs `git log` in each one, and prints a report. The weekly report lists commits as Markdown or JSON. The monthly report counts commits that carry a Claude `Co-Authored-By` trailer.
+
+## File map
+
+| File                             | Contents                                                                          |
+| -------------------------------- | --------------------------------------------------------------------------------- |
+| `scripts/weekly-git-activity.ts` | `npm run weekly`. Commits per repository as Markdown or JSON, plus an LLM prompt. |
+| `scripts/claude-monthly.ts`      | `npm run claude-monthly`. Claude attribution counts as plain text.                |
+| `scripts/cli-common.ts`          | Shared options, option resolution and the per-repository loop.                    |
+| `scripts/git-activity.ts`        | The `git()` wrapper, `readCommits()`, `parseGitLog()`, author filters, dates.     |
+| `scripts/config.ts`              | Config loading and validation.                                                    |
+| `scripts/claude-attribution.ts`  | `parseClaudeAttribution()` and `aggregateRepoAttributionStats()`.                 |
+| `scripts/remote-url.ts`          | Credential removal from remote URLs.                                              |
+| `scripts/types.ts`               | Shared types. Keys are sorted alphabetically.                                     |
+| `test/`                          | `node:test` suites. `test/helpers/` builds temporary Git repositories.            |
+
+## Commands
+
+```bash
+npm ci
+npm run typecheck
+npm run lint
+npm run format:check   # npm run format fixes it
+npm test               # one file: node --test test/cli.test.ts
+npm run weekly -- --help
+npm run claude-monthly -- --help
+```
+
+Run all four checks before you finish. CI runs the same four.
+
+## Conventions
+
+- Node comes from `.nvmrc`. Node runs the `.ts` files directly, so there is no build step and no TypeScript runner.
+- Relative imports end in `.ts`. Use `import type` for type-only imports. The code is ESM.
+- `tsconfig.json` is strict, with `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. Add an optional field with `...(x !== undefined ? { x } : {})`.
+- Prettier wraps at 120 columns. ESLint uses the type-checked `typescript-eslint` rules. Type `catch` variables as `unknown`. Do not use `any` or `!` assertions.
+- Call Git through `execFile` with an argument array, never through a shell.
+- Parse CLI options with `node:util` `parseArgs`.
+- Dependencies are dev only and pinned to exact versions. Commit `package-lock.json`.
+- Each option resolves in this order: CLI flag, repository config, global config, built-in default. Use `??`, so `false` counts as a value.
+
+## Private config
+
+`git-pulse.config.json` holds the user's private repository list. Git ignores it. Never commit it, never print its contents, and never read it in tests. Use `git-pulse.config.example.json` for examples. Tests pass an explicit `--config` that points at a temporary file.
+
+## New options and keys
+
+Every new CLI option or config key needs all of these:
+
+1. Help text in both scripts that accept it.
+2. A README entry in the config tables or the options tables.
+3. Tests in `test/`.
+4. A check in `scripts/config.ts` for a config key.
+
+Update this file when a change moves, adds or renames a file in the map above.
