@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { sanitizeRemoteUrl } from "../scripts/remote-url";
+import { sanitizeRemoteUrl } from "../scripts/remote-url.ts";
 
 test("HTTPS user and token are removed", () => {
   assert.equal(sanitizeRemoteUrl("https://user:ghp_secret@github.com/org/repo.git"), "https://github.com/org/repo.git");

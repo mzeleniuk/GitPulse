@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 
-import { collectRepoCommits, commonOptions, resolveRunOptions, runCli, setExitCodeForFailures } from "./cli-common";
-import { loadConfig } from "./config";
+import { collectRepoCommits, commonOptions, resolveRunOptions, runCli, setExitCodeForFailures } from "./cli-common.ts";
+import { loadConfig } from "./config.ts";
 import {
   DAY_MS,
   fenceCodeBlock,
@@ -12,8 +12,8 @@ import {
   redactFilters,
   resolveConfigPath,
   truncationMessage,
-} from "./git-activity";
-import { Filters, Payload, RepoResult } from "./types";
+} from "./git-activity.ts";
+import type { Filters, Payload, RepoResult } from "./types.ts";
 
 function showHelp() {
   console.log(`
@@ -244,6 +244,6 @@ async function main() {
   setExitCodeForFailures(collected);
 }
 
-if (require.main === module) {
+if (import.meta.main) {
   runCli(main);
 }

@@ -1,4 +1,4 @@
-import { Commit } from "../../scripts/types";
+import type { Commit } from "../../scripts/types.ts";
 
 export function makeCommit(overrides: Partial<Commit> = {}): Commit {
   return {

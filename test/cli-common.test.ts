@@ -12,10 +12,10 @@ import {
   resolveRunOptions,
   runCli,
   setExitCodeForFailures,
-} from "../scripts/cli-common";
-import { truncationMessage } from "../scripts/git-activity";
-import { Config, Repo, RepoCommits } from "../scripts/types";
-import { commit, createTempDir, type Identity, initRepo, runGit } from "./helpers/git-repo";
+} from "../scripts/cli-common.ts";
+import { truncationMessage } from "../scripts/git-activity.ts";
+import type { Config, Repo, RepoCommits } from "../scripts/types.ts";
+import { commit, createTempDir, type Identity, initRepo, runGit } from "./helpers/git-repo.ts";
 
 const ANN: Identity = { email: "ann@example.com", name: "Ann" };
 const BOB: Identity = { email: "bob@example.com", name: "Bob" };

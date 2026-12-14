@@ -11,9 +11,9 @@ import {
   normalizeRepo,
   resolveConfigPath,
   resolveRequestedRepoSet,
-} from "../scripts/git-activity";
-import { Config } from "../scripts/types";
-import { createTempDir } from "./helpers/git-repo";
+} from "../scripts/git-activity.ts";
+import type { Config } from "../scripts/types.ts";
+import { createTempDir } from "./helpers/git-repo.ts";
 
 test("expandPath replaces a lone ~ with the home directory", () => {
   assert.equal(expandPath("~"), path.resolve(os.homedir()));

@@ -4,8 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import { sanitizeRemoteUrl } from "./remote-url";
-import { CliFilters, Commit, Config, Filters, Repo, RepoInput } from "./types";
+import { sanitizeRemoteUrl } from "./remote-url.ts";
+import type { CliFilters, Commit, Config, Filters, Repo, RepoInput } from "./types.ts";
 
 const execFile = promisify(execFileCallback);
 

@@ -4,10 +4,10 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { before, describe, test } from "node:test";
 
-import type { Payload } from "../scripts/types";
-import { commit, createTempDir, type Identity, initRepo, runGit } from "./helpers/git-repo";
+import type { Payload } from "../scripts/types.ts";
+import { commit, createTempDir, type Identity, initRepo, runGit } from "./helpers/git-repo.ts";
 
-const PROJECT_ROOT = path.resolve(__dirname, "..");
+const PROJECT_ROOT = path.resolve(import.meta.dirname, "..");
 
 const ANN: Identity = { email: "ann@example.com", name: "Ann" };
 const BOB: Identity = { email: "bob@example.com", name: "Bob" };
@@ -17,12 +17,12 @@ const RANGE = ["--since", "2026-05-01", "--until", "2026-05-31"];
 type CliResult = { status: number | null; stderr: string; stdout: string };
 
 // Runs a script the way `npm run` does. The working directory is the project
-// root so that `--import tsx` resolves, and every call passes --config, so the
-// user's real config file is never read.
+// root, and every call passes --config, so the user's real config file is never
+// read.
 function runCli(script: string, args: string[]): CliResult {
   const { GIT_PULSE_CONFIG: _ignored, WEEKLY_GIT_CONFIG: _ignoredLegacy, ...env } = process.env;
 
-  const result = spawnSync(process.execPath, ["--import", "tsx", path.join(PROJECT_ROOT, "scripts", script), ...args], {
+  const result = spawnSync(process.execPath, [path.join(PROJECT_ROOT, "scripts", script), ...args], {
     cwd: PROJECT_ROOT,
     encoding: "utf8",
     env,

@@ -19,7 +19,7 @@ cp git-pulse.config.example.json git-pulse.config.json
 
 Edit `git-pulse.config.json` and list your repositories. Git ignores that file, so your repository list stays private. Never commit it.
 
-There is no build step. The scripts run through `tsx`. Run them from the project directory with `npm run`, and put `--` before the script options.
+There is no build step. Node runs the `.ts` files directly by stripping the types, so no TypeScript runner is installed. Run the scripts from the project directory with `npm run`, and put `--` before the script options.
 
 ## Config file
 
@@ -277,7 +277,7 @@ npm test
 | `npm run format:check` | Checks the formatting without changing files.                                                   |
 | `npm test`             | Runs the test suite with the built-in `node:test` runner.                                       |
 
-Run one test file with `node --import tsx --test test/cli.test.ts`.
+Run one test file with `node --test test/cli.test.ts`.
 
 Tests that need Git create a temporary repository with fixed authors and dates, and delete it when the run ends. They ignore your Git config and never read your `git-pulse.config.json`. The CLI tests start both scripts with an explicit `--config` pointing at a temporary file.
 

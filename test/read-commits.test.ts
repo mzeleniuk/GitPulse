@@ -3,9 +3,9 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { before, describe, test } from "node:test";
 
-import { normalizeAuthorFilter, readCommits, resolveCliAuthor } from "../scripts/git-activity";
-import { Commit } from "../scripts/types";
-import { commit, type Identity, initRepo, merge, runGit } from "./helpers/git-repo";
+import { normalizeAuthorFilter, readCommits, resolveCliAuthor } from "../scripts/git-activity.ts";
+import type { Commit } from "../scripts/types.ts";
+import { commit, type Identity, initRepo, merge, runGit } from "./helpers/git-repo.ts";
 
 const WIDE_RANGE = {
   since: new Date("2026-01-01T00:00:00Z"),

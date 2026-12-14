@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { aggregateRepoAttributionStats, parseClaudeAttribution } from "../scripts/claude-attribution";
-import { CLAUDE_TRAILER, makeCommit } from "./helpers/fixtures";
+import { aggregateRepoAttributionStats, parseClaudeAttribution } from "../scripts/claude-attribution.ts";
+import { CLAUDE_TRAILER, makeCommit } from "./helpers/fixtures.ts";
 
 test("no body means no attribution", () => {
   assert.equal(parseClaudeAttribution(undefined), null);

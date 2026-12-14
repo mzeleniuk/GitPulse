@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseMaxCommits, resolveCliToggle, resolveFilters, truncationMessage } from "../scripts/git-activity";
-import { Config, Repo } from "../scripts/types";
+import { parseMaxCommits, resolveCliToggle, resolveFilters, truncationMessage } from "../scripts/git-activity.ts";
+import type { Config, Repo } from "../scripts/types.ts";
 
 const NO_CLI = {
   allBranches: undefined,

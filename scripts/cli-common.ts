@@ -15,8 +15,8 @@ import {
   resolveRedactEmails,
   resolveRequestedRepoSet,
   truncationMessage,
-} from "./git-activity";
-import { Config, Filters, Repo, RepoCommits, RunOptions } from "./types";
+} from "./git-activity.ts";
+import type { Config, Filters, Repo, RepoCommits, RunOptions } from "./types.ts";
 
 export const REPO_FAILURE_EXIT_CODE = 2;
 

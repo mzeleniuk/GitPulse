@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { assertRangeOrder, fenceCodeBlock, parseDate } from "../scripts/git-activity";
+import { assertRangeOrder, fenceCodeBlock, parseDate } from "../scripts/git-activity.ts";
 
 test("date-only since is local midnight", () => {
   assert.equal(parseDate("2026-05-20", "since").getTime(), new Date(2026, 4, 20).getTime());

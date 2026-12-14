@@ -1,4 +1,4 @@
-import { ClaudeAttribution, Commit, RepoAttributionStats } from "./types";
+import type { ClaudeAttribution, Commit, RepoAttributionStats } from "./types.ts";
 
 const CLAUDE_CO_AUTHORED_BY = /^Co-Authored-By:\s*(.+?)\s*<noreply@anthropic\.com>\s*$/im;
 

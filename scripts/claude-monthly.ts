@@ -1,10 +1,10 @@
 import { parseArgs } from "node:util";
 
-import { aggregateRepoAttributionStats } from "./claude-attribution";
-import { collectRepoCommits, commonOptions, resolveRunOptions, runCli, setExitCodeForFailures } from "./cli-common";
-import { loadConfig } from "./config";
-import { filterRepos, formatLocalDateTime, resolveConfigPath, truncationMessage } from "./git-activity";
-import { RepoAttributionResult } from "./types";
+import { aggregateRepoAttributionStats } from "./claude-attribution.ts";
+import { collectRepoCommits, commonOptions, resolveRunOptions, runCli, setExitCodeForFailures } from "./cli-common.ts";
+import { loadConfig } from "./config.ts";
+import { filterRepos, formatLocalDateTime, resolveConfigPath, truncationMessage } from "./git-activity.ts";
+import type { RepoAttributionResult } from "./types.ts";
 
 function showHelp() {
   console.log(`
@@ -150,6 +150,6 @@ async function main() {
   setExitCodeForFailures(collected);
 }
 
-if (require.main === module) {
+if (import.meta.main) {
   runCli(main);
 }

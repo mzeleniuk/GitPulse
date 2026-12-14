@@ -3,8 +3,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { mock, test } from "node:test";
 
-import { loadConfig, validateConfig } from "../scripts/config";
-import { createTempDir } from "./helpers/git-repo";
+import { loadConfig, validateConfig } from "../scripts/config.ts";
+import { createTempDir } from "./helpers/git-repo.ts";
 
 const CONFIG_PATH = "/etc/gitpulse.json";
 
@@ -107,7 +107,9 @@ test("validateConfig accepts every documented key", () => {
 });
 
 test("validateConfig accepts the example config without warnings", () => {
-  const raw: unknown = JSON.parse(readFileSync(path.resolve(__dirname, "..", "git-pulse.config.example.json"), "utf8"));
+  const raw: unknown = JSON.parse(
+    readFileSync(path.resolve(import.meta.dirname, "..", "git-pulse.config.example.json"), "utf8"),
+  );
 
   assert.deepEqual(validateConfig(raw, CONFIG_PATH).warnings, []);
 });

@@ -3,8 +3,8 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { fetchRepo, FETCH_TIMEOUT_MS, getRemoteUrl, getRepoRoot, git } from "../scripts/git-activity";
-import { commit, createTempDir, initRepo, runGit } from "./helpers/git-repo";
+import { fetchRepo, FETCH_TIMEOUT_MS, getRemoteUrl, getRepoRoot, git } from "../scripts/git-activity.ts";
+import { commit, createTempDir, initRepo, runGit } from "./helpers/git-repo.ts";
 
 const DATE = "2026-05-01T10:00:00+00:00";
 

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 
-import { errorMessage, normalizeRepo } from "./git-activity";
-import { Config, RepoInput } from "./types";
+import { errorMessage, normalizeRepo } from "./git-activity.ts";
+import type { Config, RepoInput } from "./types.ts";
 
 type Report = { problems: string[]; warnings: string[] };
 

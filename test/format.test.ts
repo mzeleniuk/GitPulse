@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { formatReport } from "../scripts/claude-monthly";
-import { LLM_INSTRUCTION } from "../scripts/git-activity";
-import { toMarkdown } from "../scripts/weekly-git-activity";
-import type { Payload, RepoResult } from "../scripts/types";
-import { makeCommit } from "./helpers/fixtures";
+import { formatReport } from "../scripts/claude-monthly.ts";
+import { LLM_INSTRUCTION } from "../scripts/git-activity.ts";
+import { toMarkdown } from "../scripts/weekly-git-activity.ts";
+import type { Payload, RepoResult } from "../scripts/types.ts";
+import { makeCommit } from "./helpers/fixtures.ts";
 
 const SINCE = new Date(2026, 4, 20, 0, 0, 0);
 const UNTIL = new Date(2026, 4, 27, 12, 30, 5);
