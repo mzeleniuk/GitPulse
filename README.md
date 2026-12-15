@@ -1,6 +1,6 @@
 # GitPulse
 
-GitPulse is a TypeScript command line tool that reads a JSON config listing local Git repositories and runs `git log` in each one. It has two reports. `npm run weekly` lists commits per repository as Markdown or JSON, with a suggested instruction for an LLM. `npm run claude-monthly` counts the commits that carry a Claude `Co-Authored-By` trailer, per repository, model and author, and in total across the repositories. It prints text or JSON.
+GitPulse is a TypeScript command line tool that reads a JSON config listing local Git repositories and runs `git log` in each one. It has two reports. `npm run weekly` lists commits per repository as Markdown or JSON, with a suggested instruction for an LLM. `npm run claude-monthly` counts the commits whose message has a `Co-Authored-By` line from an AI tool, per repository, tool, model and author, and in total across the repositories. Claude is built in, and the config adds other tools. It prints text or JSON.
 
 ## Requirements
 
@@ -65,6 +65,7 @@ A leading `~` in a path expands to your home directory.
 | `defaultAuthor`       | string or string[] | no author filter | Author filter. A string is a regular expression. Each array entry is matched literally. See author filter. |
 | `defaultDays`         | number, 1 or more  | `7`              | Trailing days for `npm run weekly` when you pass neither `--days` nor `--since`.                           |
 | `redactEmails`        | boolean            | `false`          | Omit author emails from both reports. See omit author emails.                                              |
+| `attribution`         | object             | Claude only      | Rules for the attribution report: `detectors` and `modelAliases`. See detectors and model aliases.         |
 
 ### Repository keys
 
@@ -109,6 +110,7 @@ The check covers these rules:
 - `allBranches`, `includeMergeCommits` and `redactEmails` are `true` or `false`, at the top level and per repository.
 - `defaultAuthor` and a repository `author` are a string or an array of strings.
 - `defaultDays` is a number of 1 or more. A string such as `"7"` is an error.
+- `attribution` is an object. Its `detectors` are objects with a non-empty `name`, an `emailPattern` that compiles and an optional `modelPattern` that compiles and has a capture group. Its `modelAliases` map a model name to a non-empty string.
 - No two repositories have the same name, because `--repos` selects by name. Set `name` on one of them to tell them apart.
 
 An unknown key, such as `allBranch` instead of `allBranches`, does not stop the run. The command ignores the key and prints a warning to stderr that names the file and the key.
@@ -163,20 +165,23 @@ Branches: local and remote branches
 | `--no-emails`, `--emails`             | Omit or keep author emails. Overrides `redactEmails`. See omit author emails.                                       |
 | `-h`, `--help`                        | Print the help text.                                                                                                |
 
-## Claude attribution report
+## AI attribution report
 
 ```bash
 npm run claude-monthly
 ```
 
-The report counts the commits whose body has a `Co-Authored-By: <model name> <noreply@anthropic.com>` line. For each repository it prints the total commits, the commits with Claude attribution, the share per model and the share per author. When the report has more than one repository, it starts with an `All repositories` block that has the same counts across all of them. By default the range starts at the first day of the current month in local time and ends now.
+The report counts the commits whose message has a `Co-Authored-By` line from an AI tool. For each repository it prints the total commits, the commits with AI attribution, the share per tool, the share per model and the share per author. When the report has more than one repository, it starts with an `All repositories` block that has the same counts across all of them. By default the range starts at the first day of the current month in local time and ends now.
 
 ```
-Claude commit attribution
+AI commit attribution
 Range: 2026-05-01 00:00:00 → 2026-06-01 00:00:00 (local)
 
 === All repositories ===
-Commits: 5 total, 3 with Claude attribution (60.0%)
+Commits: 5 total, 3 with AI attribution (60.0%)
+
+By tool (share of all commits):
+  Claude: 3 (60.0%)
 
 By model (share of all commits):
   Claude Opus 4.5: 2 (40.0%)
@@ -187,7 +192,10 @@ By author (attributed / total):
   Jane Roe <jane.roe@example.com>: 0/1 (0.0%)
 
 === my-frontend-app ===
-Commits: 3 total, 2 with Claude attribution (66.7%)
+Commits: 3 total, 2 with AI attribution (66.7%)
+
+By tool (share of all commits):
+  Claude: 2 (66.7%)
 
 By model (share of all commits):
   Claude Opus 4.5: 1 (33.3%)
@@ -197,7 +205,10 @@ By author (attributed / total):
   John Doe <john.doe@example.com>: 2/3 (66.7%)
 
 === my-backend-api ===
-Commits: 2 total, 1 with Claude attribution (50.0%)
+Commits: 2 total, 1 with AI attribution (50.0%)
+
+By tool (share of all commits):
+  Claude: 1 (50.0%)
 
 By model (share of all commits):
   Claude Opus 4.5: 1 (50.0%)
@@ -211,6 +222,47 @@ Authors are grouped by name and email, so two people with the same name stay on 
 
 The totals count each commit once, by its hash. Two configured paths that point at the same repository, or two clones that share history, do not count a commit twice. The per-repository blocks still show every commit they read, so the per-repository counts can add up to more than the totals.
 
+### How a commit is detected
+
+GitPulse reads the commit message and looks at every line that starts with `Co-Authored-By:`. The key is case insensitive, so `co-authored-by:` works too. The rest of the line has the form `Name <email>`, and a detector matches the email. The built-in detector for Claude matches `noreply@anthropic.com`.
+
+Any line of the message counts, not only the last paragraph. Git reads only that last paragraph as trailers, so it would miss a squash merge that appends text such as `Related work items: #1234` after the `Co-Authored-By` line. A line that does not start with the key, such as a quoted line that begins with `>` or a sentence that mentions the key, does not count.
+
+A commit counts once. When several lines of one commit match, the first one in the message decides the tool and the model. The counts of `By tool` and `By model` each add up to the attributed commits.
+
+### Detectors and model aliases
+
+The built-in detector covers Claude only, because GitPulse cannot guess the addresses that other tools use. To count another tool, add a detector under the `attribution` key of the config. Take the email from the tool's documentation, or from a commit that the tool made, which you can print with `git log -1 --format=%B`.
+
+```json
+{
+  "attribution": {
+    "detectors": [
+      {
+        "name": "Example tool",
+        "emailPattern": "ai-bot-\\d+@example\\.com",
+        "modelPattern": "^Example Tool \\((.+)\\)$"
+      }
+    ],
+    "modelAliases": {
+      "Claude Opus 4.5 (1M context)": "Claude Opus 4.5"
+    }
+  }
+}
+```
+
+A detector has these keys.
+
+| Key            | Type   | Meaning                                                                                                                                                                                                                                                            |
+| -------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`         | string | Required. The tool name in `By tool` and in `byTool`. Detectors with the same name count as one tool.                                                                                                                                                              |
+| `emailPattern` | string | Required. A case insensitive regular expression that has to match the whole email of the line. Escape a dot as `\.`. In JSON, write each backslash twice, as in the example.                                                                                       |
+| `modelPattern` | string | A case insensitive regular expression for the display name in the line. Its first capture group is the model. Without the key, or when the pattern does not match, the model is the whole display name. A line without a display name uses the tool name as model. |
+
+Detectors from the config come before the built-in one, in the order you list them. A detector for `noreply@anthropic.com` with its own `modelPattern` therefore replaces the model rule of the built-in Claude detector.
+
+`modelAliases` maps a model name, as the detector produced it, to the name to count it under. The match is exact and case sensitive, and GitPulse applies an alias once, so it does not follow a chain of aliases. Use it to group names such as `Claude Opus 4.5` and `Claude Opus 4.5 (1M context)`.
+
 ### Attribution JSON output
 
 `--json` prints one JSON document instead of the text report. The repositories are in config order. A failed repository has an `error` and no `stats`, and the command exits with code 2 after it prints the document.
@@ -223,7 +275,7 @@ The totals count each commit once, by its hash. Two configured paths that point 
 | `repositories[].name`      | Repository name.                                                                                                                                          |
 | `repositories[].error`     | Error message. Present when the repository failed.                                                                                                        |
 | `repositories[].filters`   | The filters of this repository after the per-repository overrides.                                                                                        |
-| `repositories[].stats`     | `totalCommits`, `attributedCommits`, `attributionRate`, `byModel` and `byAuthor`. Rates are percentages with one decimal place.                           |
+| `repositories[].stats`     | `totalCommits`, `attributedCommits`, `attributionRate`, `byTool`, `byModel` and `byAuthor`. Rates are percentages with one decimal place.                 |
 | `repositories[].warnings`  | Messages such as a failed fetch. Present when there are any.                                                                                              |
 | `repositories[].truncated` | `true` when `--max` cut older commits. Present only then.                                                                                                 |
 | `totals`                   | The same shape as `stats`, across all repositories that were read. Each commit counts once, by hash. It has zero counts when every repository has failed. |
@@ -245,6 +297,7 @@ The totals count each commit once, by its hash. Two configured paths that point 
           { "count": 1, "model": "Claude Opus 4.5", "percentOfTotal": 33.3 },
           { "count": 1, "model": "Claude Sonnet 4.5", "percentOfTotal": 33.3 }
         ],
+        "byTool": [{ "count": 2, "percentOfTotal": 66.7, "tool": "Claude" }],
         "totalCommits": 3
       }
     }
@@ -257,6 +310,7 @@ The totals count each commit once, by its hash. Two configured paths that point 
       { "count": 1, "model": "Claude Opus 4.5", "percentOfTotal": 33.3 },
       { "count": 1, "model": "Claude Sonnet 4.5", "percentOfTotal": 33.3 }
     ],
+    "byTool": [{ "count": 2, "percentOfTotal": 66.7, "tool": "Claude" }],
     "totalCommits": 3
   }
 }
@@ -365,11 +419,11 @@ GitHub Actions runs the typecheck, lint, format check and tests on every push to
 | File                             | Contents                                                                                                  |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `scripts/weekly-git-activity.ts` | The weekly report.                                                                                        |
-| `scripts/claude-monthly.ts`      | The Claude attribution report.                                                                            |
+| `scripts/claude-monthly.ts`      | The AI attribution report.                                                                                |
 | `scripts/cli-common.ts`          | Options, option resolution and the per-repository loop that both reports share.                           |
 | `scripts/git-activity.ts`        | The `git` wrapper, `readCommits()`, `parseGitLog()`, author filters, date parsing and config path lookup. |
 | `scripts/config.ts`              | Config loading and validation.                                                                            |
-| `scripts/claude-attribution.ts`  | Attribution parsing and aggregation.                                                                      |
+| `scripts/claude-attribution.ts`  | Attribution detectors, line matching and aggregation.                                                     |
 | `scripts/remote-url.ts`          | Credential removal from remote URLs.                                                                      |
 | `scripts/types.ts`               | Shared types.                                                                                             |
 

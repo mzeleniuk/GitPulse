@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { mock, test } from "node:test";
+import { describe, mock, test } from "node:test";
 
 import { loadConfig, validateConfig } from "../scripts/config.ts";
 import { createTempDir } from "./helpers/git-repo.ts";
@@ -269,4 +269,156 @@ test("validateConfig accepts an explicit name that tells two paths apart", () =>
   );
 
   assert.equal(config.repositories.length, 2);
+});
+
+describe("attribution", () => {
+  const attribution = {
+    detectors: [
+      { emailPattern: "bot-\\d+@example\\.com", modelPattern: "^Example (.+)$", name: "Example Tool" },
+      { emailPattern: "ci@example\\.com", name: "CI" },
+    ],
+    modelAliases: { "Claude Opus 4.5 (1M context)": "Claude Opus 4.5" },
+  };
+
+  test("validateConfig accepts detectors and model aliases", () => {
+    const { config, warnings } = validateConfig({ attribution, repositories: ["/srv/app"] }, CONFIG_PATH);
+
+    assert.deepEqual(config.attribution, attribution);
+    assert.deepEqual(warnings, []);
+  });
+
+  test("validateConfig accepts an empty attribution object", () => {
+    const { config } = validateConfig({ attribution: {}, repositories: ["/srv/app"] }, CONFIG_PATH);
+    assert.deepEqual(config.attribution, {});
+  });
+
+  test("validateConfig leaves attribution out when the config has none", () => {
+    const { config } = validateConfig({ repositories: ["/srv/app"] }, CONFIG_PATH);
+    assert.equal("attribution" in config, false);
+  });
+
+  test("validateConfig names attribution when it is not an object", () => {
+    for (const [value, got] of [
+      ["claude", `"claude"`],
+      [[], "an array"],
+      [null, "null"],
+    ] as const) {
+      assert.equal(
+        failure({ attribution: value, repositories: ["/srv/app"] }),
+        `Invalid config file ${CONFIG_PATH}\n  - attribution must be an object, got ${got}`,
+      );
+    }
+  });
+
+  test("validateConfig names detectors when it is not an array of objects", () => {
+    const message = failure({
+      attribution: { detectors: "claude" },
+      repositories: ["/srv/app"],
+    });
+
+    assert.ok(message.includes(`\n  - attribution.detectors must be an array of detectors, got "claude"`));
+
+    const entries = failure({
+      attribution: { detectors: ["bot@example.com", null] },
+      repositories: ["/srv/app"],
+    });
+
+    assert.ok(
+      entries.includes(
+        `\n  - attribution.detectors[0] must be an object with "name" and "emailPattern", got "bot@example.com"`,
+      ),
+    );
+    assert.ok(
+      entries.includes(`\n  - attribution.detectors[1] must be an object with "name" and "emailPattern", got null`),
+    );
+  });
+
+  test("validateConfig requires a name and an email pattern for each detector", () => {
+    const message = failure({
+      attribution: { detectors: [{ emailPattern: "a@b\\.c" }, { name: "Tool" }, { emailPattern: "", name: " " }] },
+      repositories: ["/srv/app"],
+    });
+
+    for (const expected of [
+      "attribution.detectors[0].name must be a non-empty string",
+      "attribution.detectors[1].emailPattern must be a non-empty regular expression",
+      'attribution.detectors[2].name must be a non-empty string, got " "',
+      `attribution.detectors[2].emailPattern must be a non-empty regular expression, got ""`,
+    ]) {
+      assert.ok(message.includes(`\n  - ${expected}`), expected);
+    }
+  });
+
+  test("validateConfig names a pattern that is not a valid regular expression", () => {
+    const message = failure({
+      attribution: {
+        detectors: [{ emailPattern: "(", modelPattern: "Claude (", name: "Tool" }],
+      },
+      repositories: ["/srv/app"],
+    });
+
+    assert.match(
+      message,
+      /\n {2}- attribution\.detectors\[0\]\.emailPattern is not a valid pattern: Invalid regular expression/,
+    );
+    assert.match(
+      message,
+      /\n {2}- attribution\.detectors\[0\]\.modelPattern is not a valid pattern: Invalid regular expression/,
+    );
+  });
+
+  test("validateConfig requires a capture group in a model pattern", () => {
+    assert.match(
+      failure({
+        attribution: { detectors: [{ emailPattern: "a@b\\.c", modelPattern: "Claude .+", name: "Tool" }] },
+        repositories: ["/srv/app"],
+      }),
+      /\n {2}- attribution\.detectors\[0\]\.modelPattern is not a valid pattern: it has no capture group/,
+    );
+  });
+
+  test("validateConfig names a model pattern of the wrong type", () => {
+    assert.ok(
+      failure({
+        attribution: { detectors: [{ emailPattern: "a@b\\.c", modelPattern: 5, name: "Tool" }] },
+        repositories: ["/srv/app"],
+      }).includes("\n  - attribution.detectors[0].modelPattern must be a non-empty regular expression, got 5"),
+    );
+  });
+
+  test("validateConfig names modelAliases when it is not a map of strings", () => {
+    assert.ok(
+      failure({ attribution: { modelAliases: ["a"] }, repositories: ["/srv/app"] }).includes(
+        "\n  - attribution.modelAliases must be an object that maps a model name to the name to count it under, got an array",
+      ),
+    );
+
+    const message = failure({
+      attribution: { modelAliases: { "Claude Opus": 4, Other: "" } },
+      repositories: ["/srv/app"],
+    });
+
+    assert.ok(message.includes(`\n  - attribution.modelAliases["Claude Opus"] must be a non-empty string, got 4`));
+    assert.ok(message.includes(`\n  - attribution.modelAliases["Other"] must be a non-empty string, got ""`));
+  });
+
+  test("validateConfig warns about unknown attribution keys and drops them", () => {
+    const { config, warnings } = validateConfig(
+      {
+        attribution: {
+          detector: [],
+          detectors: [{ emailPattern: "a@b\\.c", model: "x", name: "Tool" }],
+        },
+        repositories: ["/srv/app"],
+      },
+      CONFIG_PATH,
+    );
+
+    assert.deepEqual(warnings, [
+      `Warning: config file ${CONFIG_PATH}: unknown key "attribution.detector" is ignored`,
+      `Warning: config file ${CONFIG_PATH}: unknown key "attribution.detectors[0].model" is ignored`,
+    ]);
+
+    assert.deepEqual(config.attribution, { detectors: [{ emailPattern: "a@b\\.c", name: "Tool" }] });
+  });
 });

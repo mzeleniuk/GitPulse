@@ -1,3 +1,19 @@
+export type Attribution = {
+  model: string;
+  tool: string;
+};
+
+export type AttributionConfig = {
+  detectors?: AttributionDetectorConfig[];
+  modelAliases?: Record<string, string>;
+};
+
+export type AttributionDetectorConfig = {
+  emailPattern: string;
+  modelPattern?: string;
+  name: string;
+};
+
 export type AttributionPayload = {
   filters: Filters;
   generatedAt: string;
@@ -11,10 +27,6 @@ export type AuthorAttributionStat = {
   author: string;
   percent: number;
   total: number;
-};
-
-export type ClaudeAttribution = {
-  model: string;
 };
 
 export type CliFilters = {
@@ -35,6 +47,7 @@ export type Commit = {
 
 export type Config = {
   allBranches?: boolean;
+  attribution?: AttributionConfig;
   defaultAuthor?: string | string[];
   defaultDays?: number;
   includeMergeCommits?: boolean;
@@ -82,6 +95,7 @@ export type RepoAttributionStats = {
   attributionRate: number;
   byAuthor: AuthorAttributionStat[];
   byModel: ModelAttributionStat[];
+  byTool: ToolAttributionStat[];
   totalCommits: number;
 };
 
@@ -134,4 +148,10 @@ export type RunOptions = {
   requestedRepoSet?: Set<string>;
   since: Date;
   until: Date;
+};
+
+export type ToolAttributionStat = {
+  count: number;
+  percentOfTotal: number;
+  tool: string;
 };

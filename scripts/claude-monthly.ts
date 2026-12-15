@@ -1,6 +1,10 @@
 import { parseArgs } from "node:util";
 
-import { aggregateRepoAttributionStats, aggregateTotalAttributionStats } from "./claude-attribution.ts";
+import {
+  aggregateRepoAttributionStats,
+  aggregateTotalAttributionStats,
+  buildAttributionRules,
+} from "./claude-attribution.ts";
 import { collectRepoCommits, commonOptions, resolveRunOptions, runCli, setExitCodeForFailures } from "./cli-common.ts";
 import { loadConfig } from "./config.ts";
 import {
@@ -47,6 +51,11 @@ Options:
                                redactEmails
   -h, --help                   Show help
 
+Attribution:
+  A commit counts when a line of its message starts with Co-Authored-By: and has an
+  email that a detector matches. The built-in detector matches Claude. Add detectors
+  for other tools and group model names with the config key "attribution". See the README.
+
 Examples:
   npm run claude-monthly
   npm run claude-monthly -- --author "me@example.com|My Name"
@@ -64,12 +73,21 @@ function formatStats(stats: RepoAttributionStats, notes: string[] = []): string[
   const lines: string[] = [];
 
   lines.push(
-    `Commits: ${stats.totalCommits} total, ${stats.attributedCommits} with Claude attribution (${stats.attributionRate.toFixed(1)}%)`,
+    `Commits: ${stats.totalCommits} total, ${stats.attributedCommits} with AI attribution (${stats.attributionRate.toFixed(1)}%)`,
   );
   lines.push(...notes);
 
   if (stats.totalCommits === 0) {
     return lines;
+  }
+
+  if (stats.byTool.length) {
+    lines.push("");
+    lines.push("By tool (share of all commits):");
+
+    for (const toolStat of stats.byTool) {
+      lines.push(`  ${toolStat.tool}: ${toolStat.count} (${toolStat.percentOfTotal.toFixed(1)}%)`);
+    }
   }
 
   if (stats.byModel.length) {
@@ -105,7 +123,7 @@ export function formatReport(
 ): string {
   const lines: string[] = [];
 
-  lines.push("Claude commit attribution");
+  lines.push("AI commit attribution");
   lines.push(`Range: ${formatLocalDateTime(since)} → ${formatLocalDateTime(until)} (local)`);
   lines.push("");
 
@@ -169,6 +187,7 @@ async function main() {
   });
 
   const collected = await collectRepoCommits(filterRepos(config, run.requestedRepoSet), run, { includeBodies: true });
+  const rules = buildAttributionRules(config.attribution);
 
   const results: RepoAttributionResult[] = collected.map((repo) => {
     if ("error" in repo) {
@@ -180,6 +199,7 @@ async function main() {
       filters: run.redactEmails ? redactFilters(repo.filters) : repo.filters,
       stats: aggregateRepoAttributionStats(repo.commits, {
         redactEmails: run.redactEmails,
+        rules,
       }),
       ...(repo.warnings.length ? { warnings: repo.warnings } : {}),
       ...(repo.truncated ? { truncated: repo.truncated } : {}),
@@ -188,7 +208,7 @@ async function main() {
 
   const totals = aggregateTotalAttributionStats(
     collected.flatMap((repo) => ("error" in repo ? [] : [repo.commits])),
-    { redactEmails: run.redactEmails },
+    { redactEmails: run.redactEmails, rules },
   );
 
   if (values.json) {

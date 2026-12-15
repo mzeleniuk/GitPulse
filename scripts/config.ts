@@ -1,12 +1,14 @@
 import { existsSync, readFileSync } from "node:fs";
 
+import { compileEmailPattern, compileModelPattern } from "./claude-attribution.ts";
 import { errorMessage, normalizeRepo } from "./git-activity.ts";
-import type { Config, RepoInput } from "./types.ts";
+import type { AttributionConfig, AttributionDetectorConfig, Config, RepoInput } from "./types.ts";
 
 type Report = { problems: string[]; warnings: string[] };
 
 const CONFIG_KEYS: readonly (keyof Config)[] = [
   "allBranches",
+  "attribution",
   "defaultAuthor",
   "defaultDays",
   "includeMergeCommits",
@@ -14,6 +16,8 @@ const CONFIG_KEYS: readonly (keyof Config)[] = [
   "repositories",
 ];
 
+const ATTRIBUTION_KEYS = ["detectors", "modelAliases"];
+const DETECTOR_KEYS = ["emailPattern", "modelPattern", "name"];
 const REPO_KEYS = ["allBranches", "author", "includeMergeCommits", "name", "path"];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -97,6 +101,112 @@ function readAuthor(
   return authors;
 }
 
+// Reads a regular expression written as a string. A pattern that does not
+// compile is a problem, so the command stops before it reads any commit.
+function readPattern(
+  source: Record<string, unknown>,
+  key: string,
+  at: string,
+  compile: (pattern: string) => RegExp,
+  report: Report,
+): string | undefined {
+  const value = source[key];
+
+  if (!isNonEmptyString(value)) {
+    report.problems.push(mustBe(`${at}.${key}`, "a non-empty regular expression", value));
+    return undefined;
+  }
+
+  try {
+    compile(value);
+    return value;
+  } catch (error) {
+    report.problems.push(`${at}.${key} is not a valid pattern: ${errorMessage(error)}`);
+    return undefined;
+  }
+}
+
+function readDetector(entry: unknown, at: string, report: Report): AttributionDetectorConfig | undefined {
+  if (!isRecord(entry)) {
+    report.problems.push(mustBe(at, 'an object with "name" and "emailPattern"', entry));
+    return undefined;
+  }
+
+  const problemsBefore = report.problems.length;
+  const { name } = entry;
+
+  warnUnknownKeys(entry, DETECTOR_KEYS, `${at}.`, report);
+
+  if (!isNonEmptyString(name)) {
+    report.problems.push(mustBe(`${at}.name`, "a non-empty string", name));
+  }
+
+  const emailPattern = readPattern(entry, "emailPattern", at, compileEmailPattern, report);
+  const modelPattern =
+    entry.modelPattern === undefined ? undefined : readPattern(entry, "modelPattern", at, compileModelPattern, report);
+
+  if (!isNonEmptyString(name) || emailPattern === undefined || report.problems.length > problemsBefore) {
+    return undefined;
+  }
+
+  return {
+    emailPattern,
+    name,
+    ...(modelPattern !== undefined ? { modelPattern } : {}),
+  };
+}
+
+function readModelAliases(value: unknown, at: string, report: Report): Record<string, string> | undefined {
+  if (value === undefined) return undefined;
+
+  if (!isRecord(value)) {
+    report.problems.push(mustBe(at, "an object that maps a model name to the name to count it under", value));
+    return undefined;
+  }
+
+  const aliases: [string, string][] = [];
+
+  for (const [model, alias] of Object.entries(value)) {
+    if (isNonEmptyString(alias)) {
+      aliases.push([model, alias]);
+    } else {
+      report.problems.push(mustBe(`${at}[${JSON.stringify(model)}]`, "a non-empty string", alias));
+    }
+  }
+
+  return Object.fromEntries(aliases);
+}
+
+function readAttribution(value: unknown, report: Report): AttributionConfig | undefined {
+  if (value === undefined) return undefined;
+
+  if (!isRecord(value)) {
+    report.problems.push(mustBe("attribution", "an object", value));
+    return undefined;
+  }
+
+  warnUnknownKeys(value, ATTRIBUTION_KEYS, "attribution.", report);
+
+  let detectors: AttributionDetectorConfig[] | undefined;
+
+  if (value.detectors !== undefined) {
+    if (Array.isArray(value.detectors)) {
+      detectors = value.detectors
+        .map((entry: unknown, index) => readDetector(entry, `attribution.detectors[${index}]`, report))
+        .filter((detector) => detector !== undefined);
+    } else {
+      report.problems.push(mustBe("attribution.detectors", "an array of detectors", value.detectors));
+    }
+  }
+
+  const modelAliases = readModelAliases(value.modelAliases, "attribution.modelAliases", report);
+
+  return {
+    ...(detectors !== undefined ? { detectors } : {}),
+    ...(modelAliases !== undefined ? { modelAliases } : {}),
+  };
+}
+
 function readRepoEntry(entry: unknown, index: number, report: Report): RepoInput | undefined {
   const at = `repositories[${index}]`;
 
@@ -173,6 +283,7 @@ function readConfig(raw: unknown, report: Report): Config | undefined {
   warnUnknownKeys(raw, CONFIG_KEYS, "", report);
 
   const allBranches = readBoolean(raw, "allBranches", "", report);
+  const attribution = readAttribution(raw.attribution, report);
   const defaultAuthor = readAuthor(raw, "defaultAuthor", "", report);
   const includeMergeCommits = readBoolean(raw, "includeMergeCommits", "", report);
   const redactEmails = readBoolean(raw, "redactEmails", "", report);
@@ -199,6 +310,7 @@ function readConfig(raw: unknown, report: Report): Config | undefined {
   return {
     repositories,
     ...(allBranches !== undefined ? { allBranches } : {}),
+    ...(attribution !== undefined ? { attribution } : {}),
     ...(defaultAuthor !== undefined ? { defaultAuthor } : {}),
     ...(typeof defaultDays === "number" ? { defaultDays } : {}),
     ...(includeMergeCommits !== undefined ? { includeMergeCommits } : {}),

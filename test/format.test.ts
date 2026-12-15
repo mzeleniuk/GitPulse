@@ -256,6 +256,10 @@ describe("attribution report", () => {
       { count: 1, model: "Claude Opus 4.5", percentOfTotal: 25 },
       { count: 1, model: "Claude Sonnet 4.5", percentOfTotal: 25 },
     ],
+    byTool: [
+      { count: 1, percentOfTotal: 25, tool: "Claude" },
+      { count: 1, percentOfTotal: 25, tool: "Example Tool" },
+    ],
     totalCommits: 4,
   };
 
@@ -265,16 +269,18 @@ describe("attribution report", () => {
       { name: "api", stats },
     ]);
 
-    assert.ok(report.startsWith("Claude commit attribution\n"));
+    assert.ok(report.startsWith("AI commit attribution\n"));
     assert.ok(report.includes("Range: 2026-05-20 00:00:00 → 2026-05-27 12:30:05 (local)"));
     assert.ok(report.includes("=== app ==="));
     assert.ok(report.includes("=== api ==="));
   });
 
-  test("a repository block lists totals, models and authors", () => {
+  test("a repository block lists totals, tools, models and authors", () => {
     const report = formatReport(SINCE, UNTIL, [{ name: "app", stats }]);
 
-    assert.ok(report.includes("Commits: 4 total, 2 with Claude attribution (50.0%)"));
+    assert.ok(report.includes("Commits: 4 total, 2 with AI attribution (50.0%)"));
+    assert.ok(report.includes("By tool (share of all commits):\n  Claude: 1 (25.0%)\n  Example Tool: 1 (25.0%)"));
+    assert.ok(report.indexOf("By tool") < report.indexOf("By model"));
     assert.ok(report.includes("By model (share of all commits):"));
     assert.ok(report.includes("  Claude Opus 4.5: 1 (25.0%)"));
     assert.ok(report.includes("By author (attributed / total):"));
@@ -291,24 +297,27 @@ describe("attribution report", () => {
           attributionRate: 0,
           byAuthor: [],
           byModel: [],
+          byTool: [],
           totalCommits: 0,
         },
       },
     ]);
 
-    assert.ok(report.includes("Commits: 0 total, 0 with Claude attribution (0.0%)"));
+    assert.ok(report.includes("Commits: 0 total, 0 with AI attribution (0.0%)"));
+    assert.equal(report.includes("By tool"), false);
     assert.equal(report.includes("By model"), false);
     assert.equal(report.includes("By author"), false);
   });
 
-  test("a repository without attributed commits has no model section", () => {
+  test("a repository without attributed commits has no tool or model section", () => {
     const report = formatReport(SINCE, UNTIL, [
       {
         name: "app",
-        stats: { ...stats, attributedCommits: 0, byModel: [] },
+        stats: { ...stats, attributedCommits: 0, byModel: [], byTool: [] },
       },
     ]);
 
+    assert.equal(report.includes("By tool"), false);
     assert.equal(report.includes("By model"), false);
     assert.ok(report.includes("By author"));
   });
@@ -354,8 +363,9 @@ describe("attribution report", () => {
         totals,
       );
 
-      assert.ok(report.includes("=== All repositories ===\nCommits: 8 total, 3 with Claude attribution (37.5%)"));
+      assert.ok(report.includes("=== All repositories ===\nCommits: 8 total, 3 with AI attribution (37.5%)"));
       assert.ok(report.indexOf("=== All repositories ===") < report.indexOf("=== app ==="));
+      assert.ok(report.indexOf("By tool", report.indexOf("=== All repositories ===")) < report.indexOf("=== app ==="));
       assert.ok(report.indexOf("By model", report.indexOf("=== All repositories ===")) < report.indexOf("=== app ==="));
     });
 

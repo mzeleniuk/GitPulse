@@ -66,6 +66,8 @@ describe("CLI against temporary repositories", () => {
   let mixedConfig: string;
   let pairConfig: string;
   let duplicateConfig: string;
+  let toolsConfig: string;
+  let toolsPlainConfig: string;
 
   before(() => {
     alpha = initRepo();
@@ -99,7 +101,58 @@ describe("CLI against temporary repositories", () => {
       identity: BOB,
     });
 
+    const tools = initRepo();
+
+    commit(tools, "Add tool\n\nBody\n\nCo-Authored-By: Example Bot 3 <bot-7@example.com>", {
+      date: "2026-05-15T10:00:00+00:00",
+      identity: ANN,
+    });
+
+    commit(tools, "Add claude\n\nCo-Authored-By: Claude Opus 4.5 (1M context) <noreply@anthropic.com>", {
+      date: "2026-05-16T10:00:00+00:00",
+      identity: ANN,
+    });
+
+    // A squash merge appends text after the trailer, so Git does not read the trailer as one.
+    commit(
+      tools,
+      "Merged PR 1234: Remove Pump metadata reordering\n\n## Summary\n\nThis PR removes the step.\n\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>\n\nRelated work items: #1234",
+      {
+        date: "2026-05-17T10:00:00+00:00",
+        identity: BOB,
+      },
+    );
+
+    // The message names the trailer, but no line starts with it.
+    commit(
+      tools,
+      "Document\n\nThe report reads lines such as Co-Authored-By: Claude <noreply@anthropic.com> from the message.\n\n> Co-Authored-By: Claude Opus 4.5 <noreply@anthropic.com>",
+      {
+        date: "2026-05-18T10:00:00+00:00",
+        identity: BOB,
+      },
+    );
+
+    commit(tools, "Plain", {
+      date: "2026-05-19T10:00:00+00:00",
+      identity: BOB,
+    });
+
     missing = path.join(createTempDir(), "missing");
+
+    toolsPlainConfig = writeConfig({
+      allBranches: false,
+      repositories: [{ name: "tools", path: tools }],
+    });
+
+    toolsConfig = writeConfig({
+      allBranches: false,
+      attribution: {
+        detectors: [{ emailPattern: "bot-\\d+@example\\.com", modelPattern: "^Example (.+)$", name: "Example Tool" }],
+        modelAliases: { "Claude Opus 4.5 (1M context)": "Claude Opus 4.5" },
+      },
+      repositories: [{ name: "tools", path: tools }],
+    });
 
     validConfig = writeConfig({
       allBranches: false,
@@ -345,9 +398,9 @@ describe("CLI against temporary repositories", () => {
       const result = runCli("claude-monthly.ts", ["--config", validConfig, ...RANGE]);
 
       assert.equal(result.status, 0, result.stderr);
-      assert.ok(result.stdout.startsWith("Claude commit attribution\n"));
+      assert.ok(result.stdout.startsWith("AI commit attribution\n"));
       assert.ok(result.stdout.includes("=== alpha ==="));
-      assert.ok(result.stdout.includes("Commits: 3 total, 1 with Claude attribution (33.3%)"));
+      assert.ok(result.stdout.includes("Commits: 3 total, 1 with AI attribution (33.3%)"));
       assert.ok(result.stdout.includes("  Claude Opus 4.5: 1 (33.3%)"));
       assert.ok(result.stdout.includes("  Ann <ann@example.com>: 1/2 (50.0%)"));
       assert.ok(result.stdout.includes("  Bob <bob@example.com>: 0/1 (0.0%)"));
@@ -500,7 +553,7 @@ describe("CLI against temporary repositories", () => {
       const lines = result.stdout.split("\n");
 
       assert.equal(lines[3], "=== All repositories ===");
-      assert.equal(lines[4], "Commits: 5 total, 2 with Claude attribution (40.0%)");
+      assert.equal(lines[4], "Commits: 5 total, 2 with AI attribution (40.0%)");
       assert.ok(result.stdout.indexOf("=== All repositories ===") < result.stdout.indexOf("=== alpha ==="));
       assert.ok(result.stdout.includes("=== beta ==="));
     });
@@ -532,7 +585,7 @@ describe("CLI against temporary repositories", () => {
 
       assert.equal(result.status, 0, result.stderr);
       assert.ok(result.stdout.includes("Range: 2026-04-01 00:00:00 → 2026-05-01 00:00:00 (local)"));
-      assert.ok(result.stdout.includes("Commits: 0 total, 0 with Claude attribution (0.0%)"));
+      assert.ok(result.stdout.includes("Commits: 0 total, 0 with AI attribution (0.0%)"));
     });
 
     test("--month 2026-12 ends on the first day of the next year", () => {
@@ -558,6 +611,108 @@ describe("CLI against temporary repositories", () => {
       }
     });
 
+    test("--json has a byTool list next to byModel", () => {
+      const result = runCli("claude-monthly.ts", ["--config", validConfig, ...RANGE, "--json"]);
+
+      assert.equal(result.status, 0, result.stderr);
+
+      const payload = JSON.parse(result.stdout) as AttributionPayload;
+
+      assert.deepEqual(readAttributionRepo(payload, 0).stats.byTool, [
+        { count: 1, percentOfTotal: 33.3, tool: "Claude" },
+      ]);
+      assert.deepEqual(payload.totals.byTool, [{ count: 1, percentOfTotal: 33.3, tool: "Claude" }]);
+    });
+
+    test("the text report lists the tools before the models", () => {
+      const result = runCli("claude-monthly.ts", ["--config", validConfig, ...RANGE]);
+
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(result.stdout.includes("By tool (share of all commits):\n  Claude: 1 (33.3%)\n\nBy model"));
+    });
+
+    test("a trailer followed by more text, as in a squash merge, is counted", () => {
+      const result = runCli("claude-monthly.ts", ["--config", toolsPlainConfig, ...RANGE, "--json"]);
+
+      assert.equal(result.status, 0, result.stderr);
+
+      const payload = JSON.parse(result.stdout) as AttributionPayload;
+
+      assert.equal(payload.totals.totalCommits, 5);
+      assert.deepEqual(payload.totals.byTool, [{ count: 2, percentOfTotal: 40, tool: "Claude" }]);
+
+      assert.deepEqual(payload.totals.byModel, [
+        { count: 1, model: "Claude Opus 4.5 (1M context)", percentOfTotal: 20 },
+        { count: 1, model: "Claude Sonnet 5.5", percentOfTotal: 20 },
+      ]);
+    });
+
+    test("a message that only mentions the trailer is not counted", () => {
+      const result = runCli("claude-monthly.ts", ["--config", toolsPlainConfig, ...RANGE, "--json"]);
+      const payload = JSON.parse(result.stdout) as AttributionPayload;
+
+      // Five commits, and the mention and the plain commit are the two that do not count.
+      assert.equal(payload.totals.attributedCommits, 2);
+    });
+
+    test("a detector from the config is counted and listed under its tool", () => {
+      const result = runCli("claude-monthly.ts", ["--config", toolsConfig, ...RANGE, "--json"]);
+
+      assert.equal(result.status, 0, result.stderr);
+
+      const payload = JSON.parse(result.stdout) as AttributionPayload;
+
+      assert.equal(payload.totals.totalCommits, 5);
+      assert.equal(payload.totals.attributedCommits, 3);
+
+      assert.deepEqual(payload.totals.byTool, [
+        { count: 2, percentOfTotal: 40, tool: "Claude" },
+        { count: 1, percentOfTotal: 20, tool: "Example Tool" },
+      ]);
+
+      assert.deepEqual(payload.totals.byModel, [
+        { count: 1, model: "Bot 3", percentOfTotal: 20 },
+        { count: 1, model: "Claude Opus 4.5", percentOfTotal: 20 },
+        { count: 1, model: "Claude Sonnet 5.5", percentOfTotal: 20 },
+      ]);
+
+      assert.deepEqual(readAttributionRepo(payload, 0).stats, payload.totals);
+    });
+
+    test("the text report shows a configured tool", () => {
+      const result = runCli("claude-monthly.ts", ["--config", toolsConfig, ...RANGE]);
+
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(result.stdout.includes("Commits: 5 total, 3 with AI attribution (60.0%)"));
+      assert.ok(
+        result.stdout.includes("By tool (share of all commits):\n  Claude: 2 (40.0%)\n  Example Tool: 1 (20.0%)"),
+      );
+    });
+
+    test("--no-emails keeps the counts and removes co-author addresses", () => {
+      const result = runCli("claude-monthly.ts", ["--config", toolsConfig, ...RANGE, "--json", "--no-emails"]);
+
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout.includes("@"), false);
+
+      const payload = JSON.parse(result.stdout) as AttributionPayload;
+
+      assert.equal(payload.totals.attributedCommits, 3);
+    });
+
+    test("an invalid detector pattern exits 1 and names the key", () => {
+      const configPath = writeConfig({
+        attribution: { detectors: [{ emailPattern: "(", name: "Tool" }] },
+        repositories: ["/srv/app"],
+      });
+
+      const result = runCli("claude-monthly.ts", ["--config", configPath]);
+
+      assert.equal(result.status, 1);
+      assert.ok(result.stderr.includes(`Invalid config file ${configPath}`));
+      assert.ok(result.stderr.includes("attribution.detectors[0].emailPattern is not a valid pattern"));
+    });
+
     test("--help prints the usage and exits 0", () => {
       const result = runCli("claude-monthly.ts", ["--help"]);
 
@@ -565,6 +720,7 @@ describe("CLI against temporary repositories", () => {
       assert.match(result.stdout, /Usage:\n\s+npm run claude-monthly/);
       assert.match(result.stdout, /--json /);
       assert.match(result.stdout, /--month <YYYY-MM>/);
+      assert.match(result.stdout, /config key "attribution"/);
     });
   });
 });

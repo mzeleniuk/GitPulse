@@ -12,4 +12,10 @@ export function makeCommit(overrides: Partial<Commit> = {}): Commit {
   };
 }
 
-export const CLAUDE_TRAILER = "Co-Authored-By: Claude Opus 4.5 <noreply@anthropic.com>";
+// The value of a Co-Authored-By line.
+export const CLAUDE_CO_AUTHOR = "Claude Opus 4.5 <noreply@anthropic.com>";
+
+// A commit body with one Co-Authored-By line for each value.
+export function coAuthored(...values: string[]): string {
+  return values.map((value) => `Co-Authored-By: ${value}`).join("\n");
+}
