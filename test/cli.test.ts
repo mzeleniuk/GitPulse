@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { before, describe, test } from "node:test";
 
-import type { Payload } from "../scripts/types.ts";
+import type { AttributionPayload, Payload } from "../scripts/types.ts";
 import { commit, createTempDir, type Identity, initRepo, runGit } from "./helpers/git-repo.ts";
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, "..");
@@ -43,6 +43,14 @@ function readRepo(payload: Payload, index: number) {
   return repo;
 }
 
+// The repository at index in the attribution payload. It must have stats.
+function readAttributionRepo(payload: AttributionPayload, index: number) {
+  const repo = payload.repositories[index];
+
+  assert.ok(repo && !("error" in repo), `repository ${index} has an error`);
+  return repo;
+}
+
 function writeConfig(config: unknown): string {
   const configPath = path.join(createTempDir(), "config.json");
 
@@ -52,9 +60,12 @@ function writeConfig(config: unknown): string {
 
 describe("CLI against temporary repositories", () => {
   let alpha: string;
+  let beta: string;
   let missing: string;
   let validConfig: string;
   let mixedConfig: string;
+  let pairConfig: string;
+  let duplicateConfig: string;
 
   before(() => {
     alpha = initRepo();
@@ -75,11 +86,40 @@ describe("CLI against temporary repositories", () => {
     });
 
     runGit(alpha, ["remote", "add", "origin", "https://user:ghp_secret@github.com/org/alpha.git"]);
+
+    beta = initRepo();
+
+    commit(beta, "Add api\n\nCo-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>", {
+      date: "2026-05-13T10:00:00+00:00",
+      identity: ANN,
+    });
+
+    commit(beta, "Add docs", {
+      date: "2026-05-14T10:00:00+00:00",
+      identity: BOB,
+    });
+
     missing = path.join(createTempDir(), "missing");
 
     validConfig = writeConfig({
       allBranches: false,
       repositories: [{ name: "alpha", path: alpha }],
+    });
+
+    pairConfig = writeConfig({
+      allBranches: false,
+      repositories: [
+        { name: "alpha", path: alpha },
+        { name: "beta", path: beta },
+      ],
+    });
+
+    duplicateConfig = writeConfig({
+      allBranches: false,
+      repositories: [
+        { name: "alpha", path: alpha },
+        { name: "alpha-copy", path: alpha },
+      ],
     });
 
     mixedConfig = writeConfig({
@@ -348,11 +388,183 @@ describe("CLI against temporary repositories", () => {
       assert.ok(result.stderr.includes('both named "app"'));
     });
 
+    test("--json prints the range, filters, repositories and totals", () => {
+      const result = runCli("claude-monthly.ts", ["--config", validConfig, ...RANGE, "--json"]);
+
+      assert.equal(result.status, 0, result.stderr);
+
+      const payload = JSON.parse(result.stdout) as AttributionPayload;
+
+      assert.deepEqual(Object.keys(payload).sort(), ["filters", "generatedAt", "range", "repositories", "totals"]);
+      assert.equal(Number.isNaN(Date.parse(payload.generatedAt)), false);
+
+      assert.deepEqual(payload.range, {
+        since: new Date(2026, 4, 1).toISOString(),
+        until: new Date(2026, 5, 1).toISOString(),
+      });
+
+      assert.deepEqual(payload.filters, { allBranches: false, includeMergeCommits: false });
+
+      const repo = readAttributionRepo(payload, 0);
+
+      assert.equal(repo.name, "alpha");
+      assert.deepEqual(repo.filters, payload.filters);
+      assert.equal(repo.stats.totalCommits, 3);
+      assert.equal(repo.stats.attributedCommits, 1);
+      assert.equal(repo.stats.attributionRate, 33.3);
+      assert.deepEqual(repo.stats.byModel, [{ count: 1, model: "Claude Opus 4.5", percentOfTotal: 33.3 }]);
+      assert.deepEqual(payload.totals, repo.stats);
+    });
+
+    test("--json totals add up the commits of every repository", () => {
+      const result = runCli("claude-monthly.ts", ["--config", pairConfig, ...RANGE, "--json"]);
+
+      assert.equal(result.status, 0, result.stderr);
+
+      const payload = JSON.parse(result.stdout) as AttributionPayload;
+      const alphaStats = readAttributionRepo(payload, 0).stats;
+      const betaStats = readAttributionRepo(payload, 1).stats;
+
+      assert.equal(payload.totals.totalCommits, alphaStats.totalCommits + betaStats.totalCommits);
+      assert.equal(payload.totals.totalCommits, 5);
+      assert.equal(payload.totals.attributedCommits, 2);
+      assert.equal(payload.totals.attributionRate, 40);
+
+      assert.deepEqual(payload.totals.byModel, [
+        { count: 1, model: "Claude Opus 4.5", percentOfTotal: 20 },
+        { count: 1, model: "Claude Sonnet 4.5", percentOfTotal: 20 },
+      ]);
+
+      assert.deepEqual(
+        payload.totals.byAuthor.map((stat) => [stat.author, stat.attributed, stat.total]),
+        [
+          ["Ann <ann@example.com>", 2, 3],
+          ["Bob <bob@example.com>", 0, 2],
+        ],
+      );
+    });
+
+    test("--json totals count a commit once when two entries read the same repository", () => {
+      const result = runCli("claude-monthly.ts", ["--config", duplicateConfig, ...RANGE, "--json"]);
+
+      assert.equal(result.status, 0, result.stderr);
+
+      const payload = JSON.parse(result.stdout) as AttributionPayload;
+
+      assert.equal(readAttributionRepo(payload, 0).stats.totalCommits, 3);
+      assert.equal(readAttributionRepo(payload, 1).stats.totalCommits, 3);
+      assert.equal(payload.totals.totalCommits, 3);
+      assert.equal(payload.totals.attributedCommits, 1);
+    });
+
+    test("--json keeps a failed repository as an error entry and exits 2", () => {
+      const result = runCli("claude-monthly.ts", ["--config", mixedConfig, ...RANGE, "--json"]);
+
+      assert.equal(result.status, 2, result.stderr);
+
+      const payload = JSON.parse(result.stdout) as AttributionPayload;
+
+      assert.deepEqual(payload.repositories[1], {
+        error: `Repository path does not exist: ${missing}`,
+        name: "ghost",
+      });
+
+      assert.equal(payload.totals.totalCommits, 3);
+    });
+
+    test("--json with --no-emails has no email addresses and no author filter", () => {
+      const result = runCli("claude-monthly.ts", [
+        "--config",
+        pairConfig,
+        ...RANGE,
+        "--author",
+        "ann@example.com|Bob",
+        "--json",
+        "--no-emails",
+      ]);
+
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout.includes("@"), false);
+
+      const payload = JSON.parse(result.stdout) as AttributionPayload;
+
+      assert.equal("author" in payload.filters, false);
+      assert.deepEqual(payload.totals.byAuthor.map((stat) => stat.author).sort(), ["Ann", "Bob"]);
+    });
+
+    test("the text report starts with an All repositories block when it has several repositories", () => {
+      const result = runCli("claude-monthly.ts", ["--config", pairConfig, ...RANGE]);
+
+      assert.equal(result.status, 0, result.stderr);
+
+      const lines = result.stdout.split("\n");
+
+      assert.equal(lines[3], "=== All repositories ===");
+      assert.equal(lines[4], "Commits: 5 total, 2 with Claude attribution (40.0%)");
+      assert.ok(result.stdout.indexOf("=== All repositories ===") < result.stdout.indexOf("=== alpha ==="));
+      assert.ok(result.stdout.includes("=== beta ==="));
+    });
+
+    test("the text report has no All repositories block for one repository", () => {
+      const result = runCli("claude-monthly.ts", ["--config", validConfig, ...RANGE]);
+
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout.includes("All repositories"), false);
+    });
+
+    test("--month reports one calendar month in local time", () => {
+      const result = runCli("claude-monthly.ts", ["--config", validConfig, "--month", "2026-05", "--json"]);
+
+      assert.equal(result.status, 0, result.stderr);
+
+      const payload = JSON.parse(result.stdout) as AttributionPayload;
+
+      assert.deepEqual(payload.range, {
+        since: new Date(2026, 4, 1).toISOString(),
+        until: new Date(2026, 5, 1).toISOString(),
+      });
+
+      assert.equal(payload.totals.totalCommits, 3);
+    });
+
+    test("--month excludes commits from other months", () => {
+      const result = runCli("claude-monthly.ts", ["--config", validConfig, "--month", "2026-04"]);
+
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(result.stdout.includes("Range: 2026-04-01 00:00:00 → 2026-05-01 00:00:00 (local)"));
+      assert.ok(result.stdout.includes("Commits: 0 total, 0 with Claude attribution (0.0%)"));
+    });
+
+    test("--month 2026-12 ends on the first day of the next year", () => {
+      const result = runCli("claude-monthly.ts", ["--config", validConfig, "--month", "2026-12"]);
+
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(result.stdout.includes("Range: 2026-12-01 00:00:00 → 2027-01-01 00:00:00 (local)"));
+    });
+
+    test("--month fails with a clear message when the value is not YYYY-MM", () => {
+      const result = runCli("claude-monthly.ts", ["--config", validConfig, "--month", "2026-13"]);
+
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /Invalid --month value: 2026-13\. Use YYYY-MM/);
+    });
+
+    test("--month cannot be combined with --since or --until", () => {
+      for (const flag of ["--since", "--until"]) {
+        const result = runCli("claude-monthly.ts", ["--config", validConfig, "--month", "2026-05", flag, "2026-05-10"]);
+
+        assert.equal(result.status, 1, flag);
+        assert.match(result.stderr, /--month cannot be combined with --since or --until/);
+      }
+    });
+
     test("--help prints the usage and exits 0", () => {
       const result = runCli("claude-monthly.ts", ["--help"]);
 
       assert.equal(result.status, 0, result.stderr);
       assert.match(result.stdout, /Usage:\n\s+npm run claude-monthly/);
+      assert.match(result.stdout, /--json /);
+      assert.match(result.stdout, /--month <YYYY-MM>/);
     });
   });
 });

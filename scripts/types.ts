@@ -1,3 +1,11 @@
+export type AttributionPayload = {
+  filters: Filters;
+  generatedAt: string;
+  range: { since: string; until: string };
+  repositories: RepoAttributionResult[];
+  totals: RepoAttributionStats;
+};
+
 export type AuthorAttributionStat = {
   attributed: number;
   author: string;
@@ -62,6 +70,7 @@ export type Repo = RepoOptions & {
 export type RepoAttributionResult =
   | { error: string; name: string }
   | {
+      filters?: Filters;
       name: string;
       stats: RepoAttributionStats;
       truncated?: boolean;

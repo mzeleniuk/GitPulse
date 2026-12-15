@@ -1,20 +1,20 @@
 # GitPulse
 
-GitPulse is a TypeScript CLI. It reads a JSON config that lists local Git repositories, runs `git log` in each one, and prints a report. The weekly report lists commits as Markdown or JSON. The monthly report counts commits that carry a Claude `Co-Authored-By` trailer.
+GitPulse is a TypeScript CLI. It reads a JSON config that lists local Git repositories, runs `git log` in each one, and prints a report. The weekly report lists commits as Markdown or JSON. The monthly report counts commits that carry a Claude `Co-Authored-By` trailer, as text or JSON, per repository and in total.
 
 ## File map
 
-| File                             | Contents                                                                          |
-| -------------------------------- | --------------------------------------------------------------------------------- |
-| `scripts/weekly-git-activity.ts` | `npm run weekly`. Commits per repository as Markdown or JSON, plus an LLM prompt. |
-| `scripts/claude-monthly.ts`      | `npm run claude-monthly`. Claude attribution counts as plain text.                |
-| `scripts/cli-common.ts`          | Shared options, option resolution and the per-repository loop.                    |
-| `scripts/git-activity.ts`        | The `git()` wrapper, `readCommits()`, `parseGitLog()`, author filters, dates.     |
-| `scripts/config.ts`              | Config loading and validation.                                                    |
-| `scripts/claude-attribution.ts`  | `parseClaudeAttribution()` and `aggregateRepoAttributionStats()`.                 |
-| `scripts/remote-url.ts`          | Credential removal from remote URLs.                                              |
-| `scripts/types.ts`               | Shared types. Keys are sorted alphabetically.                                     |
-| `test/`                          | `node:test` suites. `test/helpers/` builds temporary Git repositories.            |
+| File                             | Contents                                                                           |
+| -------------------------------- | ---------------------------------------------------------------------------------- |
+| `scripts/weekly-git-activity.ts` | `npm run weekly`. Commits per repository as Markdown or JSON, plus an LLM prompt.  |
+| `scripts/claude-monthly.ts`      | `npm run claude-monthly`. Claude attribution counts as text or JSON, with totals.  |
+| `scripts/cli-common.ts`          | Shared options, option resolution and the per-repository loop.                     |
+| `scripts/git-activity.ts`        | The `git()` wrapper, `readCommits()`, `parseGitLog()`, author filters, dates.      |
+| `scripts/config.ts`              | Config loading and validation.                                                     |
+| `scripts/claude-attribution.ts`  | `parseClaudeAttribution()` and the two `aggregate...AttributionStats()` functions. |
+| `scripts/remote-url.ts`          | Credential removal from remote URLs.                                               |
+| `scripts/types.ts`               | Shared types. Keys are sorted alphabetically.                                      |
+| `test/`                          | `node:test` suites. `test/helpers/` builds temporary Git repositories.             |
 
 ## Commands
 

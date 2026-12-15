@@ -82,3 +82,18 @@ export function aggregateRepoAttributionStats(
     totalCommits,
   };
 }
+
+// Totals across repositories. One commit can be read twice, for example when
+// two configured paths point at the same repository, so each hash counts once.
+export function aggregateTotalAttributionStats(
+  commitsPerRepo: Commit[][],
+  options: { redactEmails?: boolean } = {},
+): RepoAttributionStats {
+  const byHash = new Map<string, Commit>();
+
+  for (const commit of commitsPerRepo.flat()) {
+    if (!byHash.has(commit.hash)) byHash.set(commit.hash, commit);
+  }
+
+  return aggregateRepoAttributionStats([...byHash.values()], options);
+}

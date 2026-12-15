@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { aggregateRepoAttributionStats, parseClaudeAttribution } from "../scripts/claude-attribution.ts";
+import {
+  aggregateRepoAttributionStats,
+  aggregateTotalAttributionStats,
+  parseClaudeAttribution,
+} from "../scripts/claude-attribution.ts";
 import { CLAUDE_TRAILER, makeCommit } from "./helpers/fixtures.ts";
 
 test("no body means no attribution", () => {
@@ -179,4 +183,76 @@ test("a commit without an email is grouped by name with an empty address", () =>
   const stats = aggregateRepoAttributionStats([commit]);
 
   assert.equal(stats.byAuthor[0]?.author, "Ann <>");
+});
+
+test("totals count the commits of every repository", () => {
+  const stats = aggregateTotalAttributionStats([
+    [makeCommit({ body: CLAUDE_TRAILER, hash: "a1" }), makeCommit({ hash: "a2" })],
+    [
+      makeCommit({
+        authorEmail: "bob@example.com",
+        authorName: "Bob",
+        body: "Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>",
+        hash: "b1",
+      }),
+    ],
+  ]);
+
+  assert.equal(stats.totalCommits, 3);
+  assert.equal(stats.attributedCommits, 2);
+  assert.equal(stats.attributionRate, 66.7);
+
+  assert.deepEqual(stats.byModel, [
+    { count: 1, model: "Claude Opus 4.5", percentOfTotal: 33.3 },
+    { count: 1, model: "Claude Sonnet 4.5", percentOfTotal: 33.3 },
+  ]);
+
+  assert.deepEqual(
+    stats.byAuthor.map((stat) => [stat.author, stat.attributed, stat.total]),
+    [
+      ["Ann <ann@example.com>", 1, 2],
+      ["Bob <bob@example.com>", 1, 1],
+    ],
+  );
+});
+
+test("totals count a commit once when two repositories contain it", () => {
+  const shared = makeCommit({ body: CLAUDE_TRAILER, hash: "shared" });
+
+  const stats = aggregateTotalAttributionStats([
+    [shared, makeCommit({ hash: "a1" })],
+    [{ ...shared }, makeCommit({ hash: "b1" })],
+  ]);
+
+  assert.equal(stats.totalCommits, 3);
+  assert.equal(stats.attributedCommits, 1);
+  assert.equal(stats.byModel[0]?.count, 1);
+});
+
+test("totals without repositories or commits are zero", () => {
+  const empty = {
+    attributedCommits: 0,
+    attributionRate: 0,
+    byAuthor: [],
+    byModel: [],
+    totalCommits: 0,
+  };
+
+  assert.deepEqual(aggregateTotalAttributionStats([]), empty);
+  assert.deepEqual(aggregateTotalAttributionStats([[], []]), empty);
+});
+
+test("totals keep authors with the same name apart before redaction", () => {
+  const commits = [
+    [makeCommit({ authorEmail: "ann@one.example", hash: "a1" })],
+    [makeCommit({ authorEmail: "ann@two.example", hash: "b1" })],
+  ];
+
+  assert.deepEqual(
+    aggregateTotalAttributionStats(commits, { redactEmails: true }).byAuthor.map((stat) => [stat.author, stat.total]),
+    [
+      ["Ann", 1],
+      ["Ann", 1],
+    ],
+  );
 });

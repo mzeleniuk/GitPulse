@@ -190,6 +190,24 @@ export function parseDate(value: string, label: string, options: { endOfDay?: bo
   return date;
 }
 
+const MONTH_ONLY = /^(\d{4})-(\d{2})$/;
+
+// A month (YYYY-MM) runs from local midnight on its first day to local
+// midnight on the first day of the next month.
+export function parseMonth(value: string): { since: Date; until: Date } {
+  const match = MONTH_ONLY.exec(value.trim());
+  const year = Number(match?.[1]);
+  const month = Number(match?.[2]);
+  const since = new Date(year, month - 1, 1);
+
+  // The year check rejects 0000 to 0099, which the Date constructor maps to 1900 to 1999.
+  if (!match || month < 1 || month > 12 || since.getFullYear() !== year) {
+    throw new Error(`Invalid --month value: ${value}. Use YYYY-MM, for example 2026-07.`);
+  }
+
+  return { since, until: new Date(year, month, 1) };
+}
+
 export function assertRangeOrder(since: Date, until: Date): void {
   if (since.getTime() >= until.getTime()) {
     throw new Error(`--since (${formatLocalDateTime(since)}) must be before --until (${formatLocalDateTime(until)})`);

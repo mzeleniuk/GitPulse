@@ -1,6 +1,6 @@
 # GitPulse
 
-GitPulse is a TypeScript command line tool that reads a JSON config listing local Git repositories and runs `git log` in each one. It has two reports. `npm run weekly` lists commits per repository as Markdown or JSON, with a suggested instruction for an LLM. `npm run claude-monthly` counts the commits that carry a Claude `Co-Authored-By` trailer, per repository, model and author.
+GitPulse is a TypeScript command line tool that reads a JSON config listing local Git repositories and runs `git log` in each one. It has two reports. `npm run weekly` lists commits per repository as Markdown or JSON, with a suggested instruction for an LLM. `npm run claude-monthly` counts the commits that carry a Claude `Co-Authored-By` trailer, per repository, model and author, and in total across the repositories. It prints text or JSON.
 
 ## Requirements
 
@@ -169,11 +169,22 @@ Branches: local and remote branches
 npm run claude-monthly
 ```
 
-The report counts the commits whose body has a `Co-Authored-By: <model name> <noreply@anthropic.com>` line. It prints plain text per repository: the total commits, the commits with Claude attribution, the share per model and the share per author. By default the range starts at the first day of the current month in local time and ends now.
+The report counts the commits whose body has a `Co-Authored-By: <model name> <noreply@anthropic.com>` line. For each repository it prints the total commits, the commits with Claude attribution, the share per model and the share per author. When the report has more than one repository, it starts with an `All repositories` block that has the same counts across all of them. By default the range starts at the first day of the current month in local time and ends now.
 
 ```
 Claude commit attribution
 Range: 2026-05-01 00:00:00 → 2026-06-01 00:00:00 (local)
+
+=== All repositories ===
+Commits: 5 total, 3 with Claude attribution (60.0%)
+
+By model (share of all commits):
+  Claude Opus 4.5: 2 (40.0%)
+  Claude Sonnet 4.5: 1 (20.0%)
+
+By author (attributed / total):
+  John Doe <john.doe@example.com>: 3/4 (75.0%)
+  Jane Roe <jane.roe@example.com>: 0/1 (0.0%)
 
 === my-frontend-app ===
 Commits: 3 total, 2 with Claude attribution (66.7%)
@@ -184,25 +195,90 @@ By model (share of all commits):
 
 By author (attributed / total):
   John Doe <john.doe@example.com>: 2/3 (66.7%)
+
+=== my-backend-api ===
+Commits: 2 total, 1 with Claude attribution (50.0%)
+
+By model (share of all commits):
+  Claude Opus 4.5: 1 (50.0%)
+
+By author (attributed / total):
+  Jane Roe <jane.roe@example.com>: 0/1 (0.0%)
+  John Doe <john.doe@example.com>: 1/1 (100.0%)
 ```
 
 Authors are grouped by name and email, so two people with the same name stay on separate lines.
 
+The totals count each commit once, by its hash. Two configured paths that point at the same repository, or two clones that share history, do not count a commit twice. The per-repository blocks still show every commit they read, so the per-repository counts can add up to more than the totals.
+
+### Attribution JSON output
+
+`--json` prints one JSON document instead of the text report. The repositories are in config order. A failed repository has an `error` and no `stats`, and the command exits with code 2 after it prints the document.
+
+| Field                      | Meaning                                                                                                                                                   |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `generatedAt`              | ISO timestamp of the run.                                                                                                                                 |
+| `range`                    | `since` and `until` as ISO timestamps in UTC.                                                                                                             |
+| `filters`                  | The global filters: `allBranches`, `includeMergeCommits` and, when set, `author`.                                                                         |
+| `repositories[].name`      | Repository name.                                                                                                                                          |
+| `repositories[].error`     | Error message. Present when the repository failed.                                                                                                        |
+| `repositories[].filters`   | The filters of this repository after the per-repository overrides.                                                                                        |
+| `repositories[].stats`     | `totalCommits`, `attributedCommits`, `attributionRate`, `byModel` and `byAuthor`. Rates are percentages with one decimal place.                           |
+| `repositories[].warnings`  | Messages such as a failed fetch. Present when there are any.                                                                                              |
+| `repositories[].truncated` | `true` when `--max` cut older commits. Present only then.                                                                                                 |
+| `totals`                   | The same shape as `stats`, across all repositories that were read. Each commit counts once, by hash. It has zero counts when every repository has failed. |
+
+```json
+{
+  "generatedAt": "2026-05-28T09:15:00.000Z",
+  "range": { "since": "2026-04-30T21:00:00.000Z", "until": "2026-05-31T21:00:00.000Z" },
+  "filters": { "allBranches": true, "includeMergeCommits": false },
+  "repositories": [
+    {
+      "name": "my-frontend-app",
+      "filters": { "allBranches": true, "includeMergeCommits": false },
+      "stats": {
+        "attributedCommits": 2,
+        "attributionRate": 66.7,
+        "byAuthor": [{ "attributed": 2, "author": "John Doe <john.doe@example.com>", "percent": 66.7, "total": 3 }],
+        "byModel": [
+          { "count": 1, "model": "Claude Opus 4.5", "percentOfTotal": 33.3 },
+          { "count": 1, "model": "Claude Sonnet 4.5", "percentOfTotal": 33.3 }
+        ],
+        "totalCommits": 3
+      }
+    }
+  ],
+  "totals": {
+    "attributedCommits": 2,
+    "attributionRate": 66.7,
+    "byAuthor": [{ "attributed": 2, "author": "John Doe <john.doe@example.com>", "percent": 66.7, "total": 3 }],
+    "byModel": [
+      { "count": 1, "model": "Claude Opus 4.5", "percentOfTotal": 33.3 },
+      { "count": 1, "model": "Claude Sonnet 4.5", "percentOfTotal": 33.3 }
+    ],
+    "totalCommits": 3
+  }
+}
+```
+
 ### Attribution options
 
-| Option                                | Meaning                                                                                                             |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `-c`, `--config <path>`               | Path to the config file. See config file location.                                                                  |
-| `--since <date>`                      | Start of the range. Defaults to the start of the current month, local time. See dates.                              |
-| `--until <date>`                      | End of the range. Defaults to now. See dates.                                                                       |
-| `-a`, `--author <regex>`              | Author filter. See author filter.                                                                                   |
-| `-r`, `--repos <names>`               | Comma-separated repository names to include, for example `app,api`.                                                 |
-| `--merges`, `--no-merges`             | Include or exclude merge commits. `--include-merges` is an alias for `--merges`.                                    |
-| `--all-branches`, `--no-all-branches` | Read local and remote branches, or only the current branch. `--current-branch` is an alias for `--no-all-branches`. |
-| `--fetch`                             | Run `git fetch --all --prune` before reading the log. See fetch and commit limit.                                   |
-| `--max <number>`                      | Maximum commits per repository. Defaults to `5000`. See fetch and commit limit.                                     |
-| `--no-emails`, `--emails`             | Print author names without emails, or keep them. Overrides `redactEmails`.                                          |
-| `-h`, `--help`                        | Print the help text.                                                                                                |
+| Option                                | Meaning                                                                                                               |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `-c`, `--config <path>`               | Path to the config file. See config file location.                                                                    |
+| `--since <date>`                      | Start of the range. Defaults to the start of the current month, local time. See dates.                                |
+| `--until <date>`                      | End of the range. Defaults to now. See dates.                                                                         |
+| `--month <YYYY-MM>`                   | One calendar month, for example `2026-07`. Replaces `--since` and `--until`, and fails if you pass either. See dates. |
+| `-a`, `--author <regex>`              | Author filter. See author filter.                                                                                     |
+| `-r`, `--repos <names>`               | Comma-separated repository names to include, for example `app,api`.                                                   |
+| `--merges`, `--no-merges`             | Include or exclude merge commits. `--include-merges` is an alias for `--merges`.                                      |
+| `--all-branches`, `--no-all-branches` | Read local and remote branches, or only the current branch. `--current-branch` is an alias for `--no-all-branches`.   |
+| `--fetch`                             | Run `git fetch --all --prune` before reading the log. See fetch and commit limit.                                     |
+| `--max <number>`                      | Maximum commits per repository. Defaults to `5000`. See fetch and commit limit.                                       |
+| `--json`                              | Print JSON instead of text. See attribution JSON output.                                                              |
+| `--no-emails`, `--emails`             | Print author names without emails, or keep them. Overrides `redactEmails`.                                            |
+| `-h`, `--help`                        | Print the help text.                                                                                                  |
 
 ## Details shared by both reports
 
@@ -213,6 +289,7 @@ Authors are grouped by name and email, so two people with the same name stay on 
 - `--until` with a date without a time includes the whole day. `--until 2026-05-27` ends at 00:00 on 28 May, so commits made on 27 May are in the report.
 - A full ISO timestamp is used as given.
 - `--since` must be before `--until`. Otherwise the command fails.
+- `--month YYYY-MM` is a shortcut for the attribution report. It runs from local midnight on the first day of the month to local midnight on the first day of the next month, so `--month 2026-07` is `--since 2026-07-01 --until 2026-07-31`. It cannot be combined with `--since` or `--until`.
 
 ### Author filter
 
@@ -230,14 +307,14 @@ In the config, a `defaultAuthor` or repository `author` string is a regular expr
 
 ### Omit author emails
 
-The weekly JSON output contains each author's email, and the attribution report prints `Name <email>` for each author. Pass `--no-emails` or set `"redactEmails": true` in the config before you share a report or send it to an LLM. The CLI flag wins over the config, so `--emails` turns a config setting off.
+The weekly JSON output contains each author's email, and the attribution report prints `Name <email>` for each author, in the text and in the JSON. Pass `--no-emails` or set `"redactEmails": true` in the config before you share a report or send it to an LLM. The CLI flag wins over the config, so `--emails` turns a config setting off.
 
 With redaction on:
 
 - The weekly JSON commits have no `authorEmail`.
-- The `By author` list prints names only. Authors are still grouped by name and email.
+- The `By author` list prints names only, in the text report and in the attribution JSON, including its totals. Authors are still grouped by name and email.
 - Bracketed addresses in commit bodies, such as `Signed-off-by` and `Co-Authored-By` trailers, are removed.
-- The author filter is not echoed in the JSON `filters` or the Markdown header.
+- The author filter is not echoed in the JSON `filters` of either report or in the weekly Markdown header.
 
 The author filter still matches on emails. Subjects and unbracketed text in bodies are not scanned for addresses.
 

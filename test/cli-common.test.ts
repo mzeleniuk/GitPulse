@@ -129,6 +129,22 @@ describe("resolveRunOptions", () => {
     assert.equal("days" in run, false);
   });
 
+  test("use fixedRange instead of the flags and defaultRange", () => {
+    const fixedRange = { since: new Date(2026, 5, 1), until: new Date(2026, 6, 1) };
+
+    const run = resolveRunOptions(parse(["--since", "2026-01-01", "--until", "2026-01-02"]), CONFIG, {
+      defaultRange: () => {
+        throw new Error("defaultRange must not run");
+      },
+      fixedRange,
+      maxCommits: 10,
+    });
+
+    assert.equal(run.since.getTime(), fixedRange.since.getTime());
+    assert.equal(run.until.getTime(), fixedRange.until.getTime());
+    assert.equal("days" in run, false);
+  });
+
   test("treat an empty --since and --until as not given", () => {
     const run = resolve(["--since", "", "--until", ""]);
     assert.equal(run.days, 7);

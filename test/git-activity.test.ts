@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { assertRangeOrder, fenceCodeBlock, parseDate } from "../scripts/git-activity.ts";
+import { assertRangeOrder, fenceCodeBlock, parseDate, parseMonth } from "../scripts/git-activity.ts";
 
 test("date-only since is local midnight", () => {
   assert.equal(parseDate("2026-05-20", "since").getTime(), new Date(2026, 4, 20).getTime());
@@ -38,6 +38,27 @@ test("since must be before until", () => {
   assert.throws(() => assertRangeOrder(since, until), /must be before/);
   assert.throws(() => assertRangeOrder(since, since), /must be before/);
   assert.doesNotThrow(() => assertRangeOrder(until, since));
+});
+
+test("a month runs from local midnight on its first day to the first day of the next month", () => {
+  const { since, until } = parseMonth("2026-07");
+
+  assert.equal(since.getTime(), new Date(2026, 6, 1).getTime());
+  assert.equal(until.getTime(), new Date(2026, 7, 1).getTime());
+});
+
+test("December ends on the first day of the next year", () => {
+  assert.equal(parseMonth("2026-12").until.getTime(), new Date(2027, 0, 1).getTime());
+});
+
+test("February in a leap year ends on 1 March", () => {
+  assert.equal(parseMonth("2028-02").until.getTime(), new Date(2028, 2, 1).getTime());
+});
+
+test("rejects a month that is not YYYY-MM", () => {
+  for (const value of ["", "2026", "2026-7", "2026-00", "2026-13", "2026-07-01", "0050-01", "July 2026"]) {
+    assert.throws(() => parseMonth(value), /Invalid --month value/, value);
+  }
 });
 
 test("fenceCodeBlock uses four backticks by default", () => {

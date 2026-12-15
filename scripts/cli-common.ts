@@ -73,20 +73,23 @@ type CommonValues = ReturnType<typeof parseArgs<{ allowNegative: true; options: 
 
 // Resolves the values shared by both scripts against the config. Each script
 // passes its own default for the range and for --max. Without --since, the
-// range comes from defaultRange, which may also report the number of days.
+// range comes from defaultRange, which may also report the number of days. A
+// script that has its own way to pick the range passes it as fixedRange, which
+// replaces --since, --until and defaultRange.
 export function resolveRunOptions(
   values: CommonValues,
   config: Config,
   defaults: {
     defaultRange: (until: Date) => { days?: number; since: Date };
+    fixedRange?: { since: Date; until: Date };
     maxCommits: number;
   },
 ): RunOptions {
-  const until = values.until ? parseDate(values.until, "until", { endOfDay: true }) : new Date();
+  const until =
+    defaults.fixedRange?.until ?? (values.until ? parseDate(values.until, "until", { endOfDay: true }) : new Date());
 
-  const range: { days?: number; since: Date } = values.since
-    ? { since: parseDate(values.since, "since") }
-    : defaults.defaultRange(until);
+  const range: { days?: number; since: Date } =
+    defaults.fixedRange ?? (values.since ? { since: parseDate(values.since, "since") } : defaults.defaultRange(until));
 
   assertRangeOrder(range.since, until);
 

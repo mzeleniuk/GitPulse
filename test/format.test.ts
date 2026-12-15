@@ -339,4 +339,68 @@ describe("attribution report", () => {
     const report = formatReport(SINCE, UNTIL, [{ name: "app", stats }]);
     assert.equal(report, report.trimEnd());
   });
+
+  describe("totals", () => {
+    const totals = { ...stats, attributedCommits: 3, attributionRate: 37.5, totalCommits: 8 };
+
+    test("an All repositories block comes before the repositories", () => {
+      const report = formatReport(
+        SINCE,
+        UNTIL,
+        [
+          { name: "app", stats },
+          { name: "api", stats },
+        ],
+        totals,
+      );
+
+      assert.ok(report.includes("=== All repositories ===\nCommits: 8 total, 3 with Claude attribution (37.5%)"));
+      assert.ok(report.indexOf("=== All repositories ===") < report.indexOf("=== app ==="));
+      assert.ok(report.indexOf("By model", report.indexOf("=== All repositories ===")) < report.indexOf("=== app ==="));
+    });
+
+    test("one repository has no All repositories block", () => {
+      const report = formatReport(SINCE, UNTIL, [{ name: "app", stats }], totals);
+      assert.equal(report.includes("All repositories"), false);
+    });
+
+    test("no totals means no All repositories block", () => {
+      const report = formatReport(SINCE, UNTIL, [
+        { name: "app", stats },
+        { name: "api", stats },
+      ]);
+
+      assert.equal(report.includes("All repositories"), false);
+    });
+
+    test("a failed repository counts toward the repositories in the report", () => {
+      const report = formatReport(
+        SINCE,
+        UNTIL,
+        [
+          { name: "app", stats },
+          { error: "Repository path does not exist: /gone", name: "ghost" },
+        ],
+        stats,
+      );
+
+      assert.ok(report.includes("=== All repositories ==="));
+      assert.ok(report.includes("=== ghost ===\nError: Repository path does not exist: /gone"));
+    });
+
+    test("the sections are separated by one blank line", () => {
+      const report = formatReport(
+        SINCE,
+        UNTIL,
+        [
+          { name: "app", stats },
+          { name: "api", stats },
+        ],
+        totals,
+      );
+
+      assert.equal(report.includes("\n\n\n"), false);
+      assert.equal(report, report.trimEnd());
+    });
+  });
 });
