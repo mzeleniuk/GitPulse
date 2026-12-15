@@ -5,7 +5,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 import { sanitizeRemoteUrl } from "./remote-url.ts";
-import type { CliFilters, Commit, Config, Filters, Repo, RepoInput } from "./types.ts";
+import type { CliFilters, Commit, Config, Filters, Period, Repo, RepoInput, WeekStart } from "./types.ts";
 
 const execFile = promisify(execFileCallback);
 
@@ -262,6 +262,58 @@ export function parseMonth(value: string): { since: Date; until: Date } {
   }
 
   return { since, until: new Date(year, month, 1) };
+}
+
+export const PERIODS: readonly Period[] = ["today", "yesterday", "this-week", "last-week", "this-month", "last-month"];
+
+// The value of Date.getDay() for the first day of the week.
+export const WEEK_START_DAYS: Record<WeekStart, number> = {
+  sunday: 0,
+  monday: 1,
+  tuesday: 2,
+  wednesday: 3,
+  thursday: 4,
+  friday: 5,
+  saturday: 6,
+};
+
+export function isPeriod(value: string): value is Period {
+  return PERIODS.some((period) => period === value);
+}
+
+// A named period in local time, relative to the reference date. A period that
+// has not ended (today, this-week, this-month) stops at the reference date.
+// The others stop at local midnight after their last day. A week starts on
+// weekStartsOn, which defaults to Monday. The Date constructor does the day
+// arithmetic, so a daylight saving change does not shift the boundaries.
+export function resolvePeriod(
+  value: string,
+  reference: Date,
+  weekStartsOn: WeekStart = "monday",
+): { since: Date; until: Date } {
+  if (!isPeriod(value)) {
+    throw new Error(`Invalid --period value: ${value}. Use one of ${PERIODS.join(", ")}.`);
+  }
+
+  const year = reference.getFullYear();
+  const month = reference.getMonth();
+  const day = reference.getDate();
+  const daysIntoWeek = (reference.getDay() - WEEK_START_DAYS[weekStartsOn] + 7) % 7;
+
+  switch (value) {
+    case "today":
+      return { since: new Date(year, month, day), until: reference };
+    case "yesterday":
+      return { since: new Date(year, month, day - 1), until: new Date(year, month, day) };
+    case "this-week":
+      return { since: new Date(year, month, day - daysIntoWeek), until: reference };
+    case "last-week":
+      return { since: new Date(year, month, day - daysIntoWeek - 7), until: new Date(year, month, day - daysIntoWeek) };
+    case "this-month":
+      return { since: new Date(year, month, 1), until: reference };
+    case "last-month":
+      return { since: new Date(year, month - 1, 1), until: new Date(year, month, 1) };
+  }
 }
 
 export function assertRangeOrder(since: Date, until: Date): void {

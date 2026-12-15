@@ -32,6 +32,10 @@ Options:
       --month <YYYY-MM>        One calendar month in local time, from its first day to
                                the first day of the next month. Example: 2026-07
                                Cannot be combined with --since or --until
+      --period <name>          A named period in local time: today, yesterday, this-week,
+                               last-week, this-month or last-month. A week starts on
+                               config weekStartsOn, Monday by default. The current period
+                               ends now. Cannot be combined with --month, --since or --until
   -a, --author <regex>         Author filter, case insensitive extended regex.
                                Example: "me@example.com|My Name"
                                Repeat the option to match literal names or emails.
@@ -62,6 +66,7 @@ Examples:
   npm run claude-monthly -- --repos my-frontend-app,my-backend-api
   npm run claude-monthly -- --since 2026-07-01 --until 2026-07-27
   npm run claude-monthly -- --month 2026-06 --json
+  npm run claude-monthly -- --period last-month
 `);
 }
 
@@ -183,6 +188,7 @@ async function main() {
       since: startOfCurrentMonth(new Date(until.getTime() - 1)),
     }),
     maxCommits: 5000,
+    periodConflicts: [{ flag: "--month", value: values.month }],
     ...(values.month !== undefined ? { fixedRange: parseMonth(values.month) } : {}),
   });
 

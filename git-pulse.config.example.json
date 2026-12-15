@@ -11,5 +11,6 @@
       "name": "shared-components",
       "path": "~/work/shared-components"
     }
-  ]
+  ],
+  "weekStartsOn": "monday"
 }

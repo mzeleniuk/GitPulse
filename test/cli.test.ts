@@ -209,6 +209,53 @@ describe("CLI against temporary repositories", () => {
   });
 
   describe("weekly", () => {
+    test("--period last-month reports the previous calendar month in local time", () => {
+      const result = runCli("weekly-git-activity.ts", ["--config", validConfig, "--period", "last-month", "--json"]);
+
+      assert.equal(result.status, 0, result.stderr);
+
+      const payload = JSON.parse(result.stdout) as Payload;
+      const now = new Date();
+
+      assert.deepEqual(payload.range, {
+        since: new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString(),
+        until: new Date(now.getFullYear(), now.getMonth(), 1).toISOString(),
+      });
+    });
+
+    test("--period last-week starts on config weekStartsOn", () => {
+      const configPath = writeConfig({ repositories: [alpha], weekStartsOn: "sunday" });
+      const result = runCli("weekly-git-activity.ts", ["--config", configPath, "--period", "last-week", "--json"]);
+
+      assert.equal(result.status, 0, result.stderr);
+
+      const { range } = JSON.parse(result.stdout) as Payload;
+
+      assert.equal(new Date(range.since).getDay(), 0);
+      assert.equal(new Date(range.until).getDay(), 0);
+      assert.equal(new Date(range.until).getTime() - new Date(range.since).getTime() >= 6 * 86_400_000, true);
+    });
+
+    test("--period cannot be combined with --days, --since or --until", () => {
+      for (const extra of [
+        ["--days", "3"],
+        ["--since", "2026-05-01"],
+        ["--until", "2026-05-31"],
+      ]) {
+        const result = runCli("weekly-git-activity.ts", ["--config", validConfig, "--period", "today", ...extra]);
+
+        assert.equal(result.status, 1, extra[0]);
+        assert.match(result.stderr, new RegExp(`--period cannot be combined with ${extra[0]}`));
+      }
+    });
+
+    test("--period fails with the valid names when the value is unknown", () => {
+      const result = runCli("weekly-git-activity.ts", ["--config", validConfig, "--period", "last-year"]);
+
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /Invalid --period value: last-year\. Use one of today, yesterday/);
+    });
+
     test("--json lists commits, drops credentials and exits 0", () => {
       const result = runCli("weekly-git-activity.ts", ["--config", validConfig, ...RANGE, "--json"]);
 
@@ -663,6 +710,33 @@ describe("CLI against temporary repositories", () => {
   });
 
   describe("claude-monthly", () => {
+    test("--period last-month reports the previous calendar month in local time", () => {
+      const result = runCli("claude-monthly.ts", ["--config", validConfig, "--period", "last-month", "--json"]);
+
+      assert.equal(result.status, 0, result.stderr);
+
+      const payload = JSON.parse(result.stdout) as AttributionPayload;
+      const now = new Date();
+
+      assert.deepEqual(payload.range, {
+        since: new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString(),
+        until: new Date(now.getFullYear(), now.getMonth(), 1).toISOString(),
+      });
+    });
+
+    test("--period cannot be combined with --month, --since or --until", () => {
+      for (const extra of [
+        ["--month", "2026-05"],
+        ["--since", "2026-05-01"],
+        ["--until", "2026-05-31"],
+      ]) {
+        const result = runCli("claude-monthly.ts", ["--config", validConfig, "--period", "today", ...extra]);
+
+        assert.equal(result.status, 1, extra[0]);
+        assert.match(result.stderr, new RegExp(`--period cannot be combined with ${extra[0]}`));
+      }
+    });
+
     test("counts the commits with a Claude trailer", () => {
       const result = runCli("claude-monthly.ts", ["--config", validConfig, ...RANGE]);
 

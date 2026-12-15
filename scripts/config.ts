@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 
 import { compileEmailPattern, compileModelPattern } from "./claude-attribution.ts";
-import { errorMessage, normalizeRepo } from "./git-activity.ts";
-import type { AttributionConfig, AttributionDetectorConfig, Config, RepoInput } from "./types.ts";
+import { errorMessage, normalizeRepo, WEEK_START_DAYS } from "./git-activity.ts";
+import type { AttributionConfig, AttributionDetectorConfig, Config, RepoInput, WeekStart } from "./types.ts";
 
 type Report = { problems: string[]; warnings: string[] };
 
@@ -15,6 +15,7 @@ const CONFIG_KEYS: readonly (keyof Config)[] = [
   "prompt",
   "redactEmails",
   "repositories",
+  "weekStartsOn",
 ];
 
 const ATTRIBUTION_KEYS = ["detectors", "modelAliases"];
@@ -314,6 +315,19 @@ function reportDuplicateNames(entries: (RepoInput | undefined)[], report: Report
   });
 }
 
+function readWeekStart(value: unknown, report: Report): WeekStart | undefined {
+  if (value === undefined) return undefined;
+
+  const days = (Object.keys(WEEK_START_DAYS) as WeekStart[]).sort();
+  const day = days.find((candidate) => candidate === value);
+
+  if (day === undefined) {
+    report.problems.push(mustBe("weekStartsOn", `one of ${days.join(", ")}`, value));
+  }
+
+  return day;
+}
+
 function readConfig(raw: unknown, report: Report): Config | undefined {
   if (!isRecord(raw)) {
     report.problems.push(mustBe("the config root", "a JSON object", raw));
@@ -328,6 +342,7 @@ function readConfig(raw: unknown, report: Report): Config | undefined {
   const includeMergeCommits = readBoolean(raw, "includeMergeCommits", "", report);
   const redactEmails = readBoolean(raw, "redactEmails", "", report);
   const { defaultDays, prompt } = raw;
+  const weekStartsOn = readWeekStart(raw.weekStartsOn, report);
 
   if (prompt !== undefined && !isNonEmptyString(prompt)) {
     report.problems.push(mustBe("prompt", "a non-empty string", prompt));
@@ -360,6 +375,7 @@ function readConfig(raw: unknown, report: Report): Config | undefined {
     ...(includeMergeCommits !== undefined ? { includeMergeCommits } : {}),
     ...(isNonEmptyString(prompt) ? { prompt } : {}),
     ...(redactEmails !== undefined ? { redactEmails } : {}),
+    ...(weekStartsOn !== undefined ? { weekStartsOn } : {}),
   };
 }
 

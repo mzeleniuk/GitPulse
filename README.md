@@ -43,6 +43,7 @@ A leading `~` in a path expands to your home directory.
   "defaultDays": 7,
   "includeMergeCommits": false,
   "redactEmails": false,
+  "weekStartsOn": "monday",
   "repositories": [
     "~/code/my-frontend-app",
     "~/code/my-backend-api",
@@ -64,6 +65,7 @@ A leading `~` in a path expands to your home directory.
 | `includeMergeCommits` | boolean            | `false`          | Include merge commits.                                                                                     |
 | `defaultAuthor`       | string or string[] | no author filter | Author filter. A string is a regular expression. Each array entry is matched literally. See author filter. |
 | `defaultDays`         | number, 1 or more  | `7`              | Trailing days for `npm run weekly` when you pass neither `--days` nor `--since`.                           |
+| `weekStartsOn`        | string             | `"monday"`       | First day of the week for `--period this-week` and `last-week`, a lower case day name. See dates.          |
 | `redactEmails`        | boolean            | `false`          | Omit author emails from both reports. See omit author emails.                                              |
 | `prompt`              | string             | Built-in text    | Replaces the suggested LLM instruction in the weekly Markdown. See prompt.                                 |
 | `attribution`         | object             | Claude only      | Rules for the attribution report: `detectors` and `modelAliases`. See detectors and model aliases.         |
@@ -158,6 +160,7 @@ Branches: local and remote branches
 | `-d`, `--days <number>`               | Number of trailing days. Defaults to `defaultDays`, then `7`. Ignored when you pass `--since`.                      |
 | `--since <date>`                      | Start of the range. See dates.                                                                                      |
 | `--until <date>`                      | End of the range. Defaults to now. See dates.                                                                       |
+| `--period <name>`                     | A named period such as `last-week`. Fails if you pass `--days`, `--since` or `--until`. See dates.                  |
 | `-a`, `--author <regex>`              | Author filter. See author filter.                                                                                   |
 | `-r`, `--repos <names>`               | Comma-separated repository names to include, for example `app,api`.                                                 |
 | `--merges`, `--no-merges`             | Include or exclude merge commits. `--include-merges` is an alias for `--merges`.                                    |
@@ -406,6 +409,7 @@ Detectors from the config come before the built-in one, in the order you list th
 | `-c`, `--config <path>`               | Path to the config file. See config file location.                                                                    |
 | `--since <date>`                      | Start of the range. Defaults to the start of the current month, local time. See dates.                                |
 | `--until <date>`                      | End of the range. Defaults to now. See dates.                                                                         |
+| `--period <name>`                     | A named period such as `last-month`. Fails if you pass `--month`, `--since` or `--until`. See dates.                  |
 | `--month <YYYY-MM>`                   | One calendar month, for example `2026-07`. Replaces `--since` and `--until`, and fails if you pass either. See dates. |
 | `-a`, `--author <regex>`              | Author filter. See author filter.                                                                                     |
 | `-r`, `--repos <names>`               | Comma-separated repository names to include, for example `app,api`.                                                   |
@@ -427,6 +431,21 @@ Detectors from the config come before the built-in one, in the order you list th
 - A full ISO timestamp is used as given.
 - `--since` must be before `--until`. Otherwise the command fails.
 - `--month YYYY-MM` is a shortcut for the attribution report. It runs from local midnight on the first day of the month to local midnight on the first day of the next month, so `--month 2026-07` is `--since 2026-07-01 --until 2026-07-31`. It cannot be combined with `--since` or `--until`.
+
+#### Period presets
+
+`--period <name>` picks the whole range from a name, in local time. It fails when you also pass `--since` or `--until`, `--days` in the weekly report, or `--month` in the attribution report. The name is one of these:
+
+| Name         | Range                                                                             |
+| ------------ | --------------------------------------------------------------------------------- |
+| `today`      | Local midnight today until now.                                                   |
+| `yesterday`  | Local midnight yesterday until local midnight today.                              |
+| `this-week`  | The first day of the current week at local midnight until now.                    |
+| `last-week`  | The whole previous week, from its first day to the first day of the current week. |
+| `this-month` | The first day of the current month until now.                                     |
+| `last-month` | The whole previous month, from its first day to the first day of this month.      |
+
+A week starts on Monday. Set `weekStartsOn` in the config to another day, for example `"sunday"`. `last-week` covers the same seven days whenever you run it during the current week. `--days 7` does not, because it counts back from the current time.
 
 ### Author filter
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 
 import {
   assertRangeOrder,
@@ -12,7 +12,9 @@ import {
   parseDate,
   parseMonth,
   resolveInstruction,
+  resolvePeriod,
 } from "../scripts/git-activity.ts";
+import type { WeekStart } from "../scripts/types.ts";
 import { createTempDir } from "./helpers/git-repo.ts";
 
 test("date-only since is local midnight", () => {
@@ -71,6 +73,124 @@ test("rejects a month that is not YYYY-MM", () => {
   for (const value of ["", "2026", "2026-7", "2026-00", "2026-13", "2026-07-01", "0050-01", "July 2026"]) {
     assert.throws(() => parseMonth(value), /Invalid --month value/, value);
   }
+});
+
+// 2026-03-04 is a Wednesday, 2026-03-02 a Monday and 2026-03-01 a Sunday.
+describe("resolvePeriod", () => {
+  function period(name: string, reference: Date, weekStartsOn?: WeekStart) {
+    const { since, until } = resolvePeriod(name, reference, weekStartsOn);
+    return { since: since.getTime(), until: until.getTime() };
+  }
+
+  const WEDNESDAY = new Date(2026, 2, 4, 12, 30);
+
+  test("today starts at local midnight and ends at the reference date", () => {
+    assert.deepEqual(period("today", WEDNESDAY), { since: new Date(2026, 2, 4).getTime(), until: WEDNESDAY.getTime() });
+  });
+
+  test("yesterday is the whole previous day, also across a month boundary", () => {
+    assert.deepEqual(period("yesterday", WEDNESDAY), {
+      since: new Date(2026, 2, 3).getTime(),
+      until: new Date(2026, 2, 4).getTime(),
+    });
+
+    assert.deepEqual(period("yesterday", new Date(2026, 2, 1, 8)), {
+      since: new Date(2026, 1, 28).getTime(),
+      until: new Date(2026, 2, 1).getTime(),
+    });
+  });
+
+  test("this-week starts on Monday by default and ends at the reference date", () => {
+    assert.deepEqual(period("this-week", WEDNESDAY), {
+      since: new Date(2026, 2, 2).getTime(),
+      until: WEDNESDAY.getTime(),
+    });
+  });
+
+  test("last-week is the previous Monday to Sunday, across a month boundary", () => {
+    assert.deepEqual(period("last-week", WEDNESDAY), {
+      since: new Date(2026, 1, 23).getTime(),
+      until: new Date(2026, 2, 2).getTime(),
+    });
+  });
+
+  test("on a Monday, this-week starts today and last-week ends today", () => {
+    const monday = new Date(2026, 2, 2, 9);
+
+    assert.deepEqual(period("this-week", monday), { since: new Date(2026, 2, 2).getTime(), until: monday.getTime() });
+
+    assert.deepEqual(period("last-week", monday), {
+      since: new Date(2026, 1, 23).getTime(),
+      until: new Date(2026, 2, 2).getTime(),
+    });
+  });
+
+  test("on a Sunday, the week is still the one that started on Monday", () => {
+    const sunday = new Date(2026, 2, 1, 18);
+
+    assert.deepEqual(period("this-week", sunday), { since: new Date(2026, 1, 23).getTime(), until: sunday.getTime() });
+
+    assert.deepEqual(period("last-week", sunday), {
+      since: new Date(2026, 1, 16).getTime(),
+      until: new Date(2026, 1, 23).getTime(),
+    });
+  });
+
+  test("a week that crosses a year boundary starts in the old year", () => {
+    const friday = new Date(2027, 0, 1, 10);
+
+    assert.deepEqual(period("this-week", friday), { since: new Date(2026, 11, 28).getTime(), until: friday.getTime() });
+
+    assert.deepEqual(period("last-week", friday), {
+      since: new Date(2026, 11, 21).getTime(),
+      until: new Date(2026, 11, 28).getTime(),
+    });
+  });
+
+  test("weekStartsOn moves the week boundaries", () => {
+    assert.deepEqual(period("this-week", WEDNESDAY, "sunday"), {
+      since: new Date(2026, 2, 1).getTime(),
+      until: WEDNESDAY.getTime(),
+    });
+
+    assert.deepEqual(period("last-week", WEDNESDAY, "sunday"), {
+      since: new Date(2026, 1, 22).getTime(),
+      until: new Date(2026, 2, 1).getTime(),
+    });
+
+    assert.deepEqual(period("last-week", new Date(2026, 2, 4, 12), "wednesday"), {
+      since: new Date(2026, 1, 25).getTime(),
+      until: new Date(2026, 2, 4).getTime(),
+    });
+  });
+
+  test("this-month starts on the first day and ends at the reference date", () => {
+    assert.deepEqual(period("this-month", WEDNESDAY), {
+      since: new Date(2026, 2, 1).getTime(),
+      until: WEDNESDAY.getTime(),
+    });
+  });
+
+  test("last-month is the whole previous month", () => {
+    assert.deepEqual(period("last-month", WEDNESDAY), {
+      since: new Date(2026, 1, 1).getTime(),
+      until: new Date(2026, 2, 1).getTime(),
+    });
+  });
+
+  test("last-month in January is December of the year before", () => {
+    assert.deepEqual(period("last-month", new Date(2026, 0, 15)), {
+      since: new Date(2025, 11, 1).getTime(),
+      until: new Date(2026, 0, 1).getTime(),
+    });
+  });
+
+  test("rejects an unknown name and lists the valid ones", () => {
+    assert.throws(
+      () => resolvePeriod("last-year", WEDNESDAY),
+      /Invalid --period value: last-year\. Use one of today, yesterday, this-week, last-week, this-month, last-month\./,
+    );
+  });
 });
 
 test("fenceCodeBlock uses four backticks by default", () => {

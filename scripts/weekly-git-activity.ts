@@ -30,6 +30,10 @@ Options:
                                A date without a time is local midnight
       --until <date>           End date/time. Defaults to now. A date without a time
                                includes that whole day
+      --period <name>          A named period in local time: today, yesterday, this-week,
+                               last-week, this-month or last-month. A week starts on
+                               config weekStartsOn, Monday by default. The current period
+                               ends now. Cannot be combined with --days, --since or --until
   -a, --author <regex>         Author filter, case insensitive extended regex.
                                Example: "me@example.com|My Name"
                                Repeat the option to match literal names or emails.
@@ -69,6 +73,7 @@ Commit links:
 
 Examples:
   npm run weekly -- --days 7
+  npm run weekly -- --period last-week
   npm run weekly -- --days 7 --author "me@example.com|My Name"
   npm run weekly -- --author "me+git@example.com" --author "My Name (Work)"
   npm run weekly -- --since 2026-05-20 --until 2026-05-27
@@ -240,6 +245,7 @@ async function main() {
       return { days, since: new Date(until.getTime() - days * DAY_MS) };
     },
     maxCommits: 500,
+    periodConflicts: [{ flag: "--days", value: values.days }],
   });
 
   const collected = await collectRepoCommits(filterRepos(config, run.requestedRepoSet), run, {

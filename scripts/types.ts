@@ -55,6 +55,7 @@ export type Config = {
   prompt?: string;
   redactEmails?: boolean;
   repositories: RepoInput[];
+  weekStartsOn?: WeekStart;
 };
 
 export type Filters = {
@@ -76,6 +77,8 @@ export type Payload = {
   repositories: RepoResult[];
   totals: { commits: number; repositories: number };
 };
+
+export type Period = "last-month" | "last-week" | "this-month" | "this-week" | "today" | "yesterday";
 
 export type Repo = RepoOptions & {
   name: string;
@@ -159,3 +162,5 @@ export type ToolAttributionStat = {
   percentOfTotal: number;
   tool: string;
 };
+
+export type WeekStart = "friday" | "monday" | "saturday" | "sunday" | "thursday" | "tuesday" | "wednesday";

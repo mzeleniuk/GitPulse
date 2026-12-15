@@ -8,6 +8,7 @@ import {
   getRepoRoot,
   parseDate,
   parseMaxCommits,
+  resolvePeriod,
   readCommits,
   resolveCliAuthor,
   resolveCliToggle,
@@ -64,6 +65,9 @@ export const commonOptions = {
   max: {
     type: "string",
   },
+  period: {
+    type: "string",
+  },
   help: {
     type: "boolean",
     short: "h",
@@ -72,11 +76,22 @@ export const commonOptions = {
 
 type CommonValues = ReturnType<typeof parseArgs<{ allowNegative: true; options: typeof commonOptions }>>["values"];
 
+// --period picks the whole range, so it fails next to any other option that
+// picks the range. The message names only the options the user passed.
+function assertPeriodAlone(flags: { flag: string; value: unknown }[]): void {
+  const given = flags.filter(({ value }) => value !== undefined && value !== false).map(({ flag }) => flag);
+
+  if (given.length) {
+    throw new Error(`--period cannot be combined with ${given.join(", ")}`);
+  }
+}
+
 // Resolves the values shared by both scripts against the config. Each script
 // passes its own default for the range and for --max. Without --since, the
 // range comes from defaultRange, which may also report the number of days. A
 // script that has its own way to pick the range passes it as fixedRange, which
-// replaces --since, --until and defaultRange.
+// replaces --since, --until and defaultRange. --period also replaces them, and
+// periodConflicts lists the options of the script that --period excludes.
 export function resolveRunOptions(
   values: CommonValues,
   config: Config,
@@ -84,13 +99,25 @@ export function resolveRunOptions(
     defaultRange: (until: Date) => { days?: number; since: Date };
     fixedRange?: { since: Date; until: Date };
     maxCommits: number;
+    periodConflicts?: { flag: string; value: unknown }[];
   },
 ): RunOptions {
-  const until =
-    defaults.fixedRange?.until ?? (values.until ? parseDate(values.until, "until", { endOfDay: true }) : new Date());
+  let fixedRange = defaults.fixedRange;
+
+  if (values.period !== undefined) {
+    assertPeriodAlone([
+      { flag: "--since", value: values.since },
+      { flag: "--until", value: values.until },
+      ...(defaults.periodConflicts ?? []),
+    ]);
+
+    fixedRange = resolvePeriod(values.period, new Date(), config.weekStartsOn);
+  }
+
+  const until = fixedRange?.until ?? (values.until ? parseDate(values.until, "until", { endOfDay: true }) : new Date());
 
   const range: { days?: number; since: Date } =
-    defaults.fixedRange ?? (values.since ? { since: parseDate(values.since, "since") } : defaults.defaultRange(until));
+    fixedRange ?? (values.since ? { since: parseDate(values.since, "since") } : defaults.defaultRange(until));
 
   assertRangeOrder(range.since, until);
 

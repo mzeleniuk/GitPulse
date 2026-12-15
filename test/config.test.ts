@@ -511,3 +511,34 @@ describe("attribution", () => {
     assert.deepEqual(config.attribution, { detectors: [{ emailPattern: "a@b\\.c", name: "Tool" }] });
   });
 });
+
+describe("weekStartsOn", () => {
+  test("accepts each day of the week", () => {
+    for (const weekStartsOn of ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]) {
+      const { config, warnings } = validateConfig({ repositories: [], weekStartsOn }, CONFIG_PATH);
+
+      assert.equal(config.weekStartsOn, weekStartsOn);
+      assert.deepEqual(warnings, []);
+    }
+  });
+
+  test("is left out when the config has none", () => {
+    assert.equal("weekStartsOn" in validateConfig({ repositories: [] }, CONFIG_PATH).config, false);
+  });
+
+  test("names the key when the value is not a day name in lower case", () => {
+    for (const [value, got] of [
+      ["Monday", `"Monday"`],
+      ["mon", `"mon"`],
+      [1, "1"],
+      [null, "null"],
+    ] as const) {
+      assert.ok(
+        failure({ repositories: [], weekStartsOn: value }).includes(
+          `\n  - weekStartsOn must be one of friday, monday, saturday, sunday, thursday, tuesday, wednesday, got ${got}`,
+        ),
+        String(value),
+      );
+    }
+  });
+});

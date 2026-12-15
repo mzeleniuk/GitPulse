@@ -145,6 +145,68 @@ describe("resolveRunOptions", () => {
     assert.equal("days" in run, false);
   });
 
+  test("use the range of --period and skip defaultRange", () => {
+    const before = new Date();
+    const run = resolveRunOptions(parse(["--period", "last-month"]), CONFIG, {
+      defaultRange: () => {
+        throw new Error("defaultRange must not run");
+      },
+      maxCommits: 10,
+    });
+
+    const lastMonth = new Date(before.getFullYear(), before.getMonth() - 1, 1);
+
+    assert.equal(run.since.getTime(), lastMonth.getTime());
+    assert.equal(run.until.getTime(), new Date(before.getFullYear(), before.getMonth(), 1).getTime());
+    assert.equal("days" in run, false);
+  });
+
+  test("end a current period at now", () => {
+    const before = Date.now();
+    const run = resolve(["--period", "this-week"]);
+    const after = Date.now();
+
+    assert.ok(run.until.getTime() >= before && run.until.getTime() <= after);
+    assert.ok(run.since.getTime() <= before);
+  });
+
+  test("start the week of --period on config weekStartsOn", () => {
+    const monday = resolve(["--period", "this-week"], { repositories: [] }).since;
+    const sunday = resolve(["--period", "this-week"], { repositories: [], weekStartsOn: "sunday" }).since;
+
+    assert.equal(monday.getDay(), 1);
+    assert.equal(sunday.getDay(), 0);
+  });
+
+  test("reject --period next to --since, --until or a script option, naming each one", () => {
+    assert.throws(
+      () => resolve(["--period", "today", "--since", "2026-05-01"]),
+      /--period cannot be combined with --since$/,
+    );
+    assert.throws(
+      () => resolve(["--period", "today", "--until", "2026-05-01"]),
+      /--period cannot be combined with --until$/,
+    );
+
+    assert.throws(
+      () => resolve(["--period", "today", "--since", "2026-05-01", "--until", "2026-05-02"]),
+      /--period cannot be combined with --since, --until$/,
+    );
+
+    assert.throws(
+      () =>
+        resolveRunOptions(parse(["--period", "today"]), CONFIG, {
+          ...DEFAULTS,
+          periodConflicts: [{ flag: "--days", value: "3" }],
+        }),
+      /--period cannot be combined with --days$/,
+    );
+  });
+
+  test("reject an unknown --period", () => {
+    assert.throws(() => resolve(["--period", "last-year"]), /Invalid --period value: last-year/);
+  });
+
   test("treat an empty --since and --until as not given", () => {
     const run = resolve(["--since", "", "--until", ""]);
     assert.equal(run.days, 7);
