@@ -18,7 +18,7 @@ const CONFIG_KEYS: readonly (keyof Config)[] = [
 
 const ATTRIBUTION_KEYS = ["detectors", "modelAliases"];
 const DETECTOR_KEYS = ["emailPattern", "modelPattern", "name"];
-const REPO_KEYS = ["allBranches", "author", "includeMergeCommits", "name", "path"];
+const REPO_KEYS = ["allBranches", "author", "includeMergeCommits", "name", "path", "webUrlTemplate"];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -207,6 +207,43 @@ function readAttribution(value: unknown, report: Report): AttributionConfig | un
   };
 }
 
+// A commit URL template needs {hash}, or every commit would link to the same
+// page. {path} is the only other placeholder. A placeholder with another name
+// would reach the report as text.
+function readWebUrlTemplate(source: Record<string, unknown>, at: string, report: Report): string | undefined {
+  const value = source.webUrlTemplate;
+  const key = `${at}.webUrlTemplate`;
+
+  if (value === undefined) return undefined;
+
+  if (!isNonEmptyString(value)) {
+    report.problems.push(mustBe(key, "a non-empty string", value));
+    return undefined;
+  }
+
+  const problemsBefore = report.problems.length;
+
+  if (!/^https?:\/\//i.test(value)) {
+    report.problems.push(`${key} must start with http:// or https://, got ${describe(value)}`);
+  }
+
+  if (!value.includes("{hash}")) {
+    report.problems.push(`${key} must contain {hash}, got ${describe(value)}`);
+  }
+
+  const unknown = new Set(
+    [...value.matchAll(/\{([^{}]*)\}/g)]
+      .map((match) => match[1] ?? "")
+      .filter((name) => name !== "hash" && name !== "path"),
+  );
+
+  for (const name of unknown) {
+    report.problems.push(`${key} has the unknown placeholder {${name}}. Use {hash} or {path}`);
+  }
+
+  return report.problems.length === problemsBefore ? value : undefined;
+}
+
 function readRepoEntry(entry: unknown, index: number, report: Report): RepoInput | undefined {
   const at = `repositories[${index}]`;
 
@@ -239,6 +276,7 @@ function readRepoEntry(entry: unknown, index: number, report: Report): RepoInput
   const allBranches = readBoolean(entry, "allBranches", prefix, report);
   const author = readAuthor(entry, "author", prefix, report);
   const includeMergeCommits = readBoolean(entry, "includeMergeCommits", prefix, report);
+  const webUrlTemplate = readWebUrlTemplate(entry, at, report);
 
   if (!isNonEmptyString(path) || report.problems.length > problemsBefore) {
     return undefined;
@@ -250,6 +288,7 @@ function readRepoEntry(entry: unknown, index: number, report: Report): RepoInput
     ...(allBranches !== undefined ? { allBranches } : {}),
     ...(author !== undefined ? { author } : {}),
     ...(includeMergeCommits !== undefined ? { includeMergeCommits } : {}),
+    ...(webUrlTemplate !== undefined ? { webUrlTemplate } : {}),
   };
 }
 

@@ -16,6 +16,7 @@ import {
   resolveRequestedRepoSet,
   truncationMessage,
 } from "./git-activity.ts";
+import { commitUrlBuilder } from "./remote-url.ts";
 import type { Config, Filters, Repo, RepoCommits, RunOptions } from "./types.ts";
 
 export const REPO_FAILURE_EXIT_CODE = 2;
@@ -173,10 +174,12 @@ export async function collectRepoCommits(
         console.error(`[${repo.name}] ${truncationMessage(commits.length)}`);
       }
 
+      const commitUrl = commitUrlBuilder(remoteUrl, repo.webUrlTemplate);
+
       results.push({
         name: repo.name,
         path: repoRoot,
-        commits,
+        commits: commitUrl ? commits.map((entry) => ({ ...entry, url: commitUrl(entry.hash) })) : commits,
         filters,
         truncated,
         warnings,

@@ -279,6 +279,7 @@ describe("collectRepoCommits", () => {
   let alpha: string;
   let beta: string;
   let broken: string;
+  let hosted: string;
   let missing: string;
 
   before(() => {
@@ -306,6 +307,15 @@ describe("collectRepoCommits", () => {
       date: "2026-05-15T10:00:00+00:00",
       identity: ANN,
     });
+
+    hosted = initRepo();
+
+    commit(hosted, "Hosted work", {
+      date: "2026-05-17T10:00:00+00:00",
+      identity: ANN,
+    });
+
+    runGit(hosted, ["remote", "add", "origin", "git@github.com:org/hosted.git"]);
 
     broken = initRepo();
 
@@ -391,6 +401,64 @@ describe("collectRepoCommits", () => {
   test("leaves remoteUrl out when there is no remote", async () => {
     const entry = onlyEntry(await collect([{ name: "beta", path: beta }]));
     assert.equal("remoteUrl" in entry, false);
+  });
+
+  test("gives each commit a url when the remote is on a known host", async () => {
+    const entry = onlyEntry(await collect([{ name: "hosted", path: hosted }]));
+
+    assert.equal(entry.commits.length, 1);
+
+    for (const entryCommit of entry.commits) {
+      assert.equal(entryCommit.url, `https://github.com/org/hosted/commit/${entryCommit.hash}`);
+    }
+  });
+
+  test("builds the url from the webUrlTemplate of the repository", async () => {
+    const entry = onlyEntry(
+      await collect([
+        {
+          name: "alpha",
+          path: alpha,
+          webUrlTemplate: "https://git.example.com/{path}/commit/{hash}",
+        },
+      ]),
+    );
+
+    assert.equal(entry.commits.length, 3);
+
+    for (const entryCommit of entry.commits) {
+      assert.equal(entryCommit.url, `https://git.example.com/org/alpha/commit/${entryCommit.hash}`);
+    }
+  });
+
+  test("a webUrlTemplate works for a repository without a remote unless it needs {path}", async () => {
+    const plain = onlyEntry(
+      await collect([{ name: "beta", path: beta, webUrlTemplate: "https://git.example.com/beta/commit/{hash}" }]),
+    );
+
+    const needsPath = onlyEntry(
+      await collect([{ name: "beta", path: beta, webUrlTemplate: "https://git.example.com/{path}/commit/{hash}" }]),
+    );
+
+    assert.equal(plain.commits[0]?.url, `https://git.example.com/beta/commit/${plain.commits[0]?.hash}`);
+    assert.equal("url" in (needsPath.commits[0] ?? {}), false);
+  });
+
+  test("leaves url out without a known host or a template", async () => {
+    const results = await collect([
+      { name: "alpha", path: alpha },
+      { name: "beta", path: beta },
+    ]);
+
+    assert.equal(results.length, 2);
+
+    for (const result of results) {
+      assert.ok(!("error" in result));
+      assert.equal(
+        result.commits.some((entryCommit) => "url" in entryCommit),
+        false,
+      );
+    }
   });
 
   test("includes bodies only when asked", async () => {

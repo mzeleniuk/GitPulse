@@ -243,6 +243,7 @@ export function normalizeRepo(repo: RepoInput): Repo {
     ...(repo.author !== undefined ? { author: repo.author } : {}),
     ...(repo.includeMergeCommits !== undefined ? { includeMergeCommits: repo.includeMergeCommits } : {}),
     ...(repo.allBranches !== undefined ? { allBranches: repo.allBranches } : {}),
+    ...(repo.webUrlTemplate !== undefined ? { webUrlTemplate: repo.webUrlTemplate } : {}),
   };
 }
 

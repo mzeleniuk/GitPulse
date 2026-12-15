@@ -71,13 +71,14 @@ A leading `~` in a path expands to your home directory.
 
 A repository entry is either a path string or an object with these keys.
 
-| Key                   | Type               | Default                             | Meaning                                                                                 |
-| --------------------- | ------------------ | ----------------------------------- | --------------------------------------------------------------------------------------- |
-| `path`                | string             | none, required                      | Path to the repository. Any directory inside the work tree works.                       |
-| `name`                | string             | The last segment of `path`          | Name in the report. `--repos` selects repositories by this name.                        |
-| `allBranches`         | boolean            | The top-level `allBranches`         | Overrides the top-level value for this repository.                                      |
-| `includeMergeCommits` | boolean            | The top-level `includeMergeCommits` | Overrides the top-level value for this repository.                                      |
-| `author`              | string or string[] | The top-level `defaultAuthor`       | Author filter for this repository. It takes a string or an array, like `defaultAuthor`. |
+| Key                   | Type               | Default                             | Meaning                                                                                                                       |
+| --------------------- | ------------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `path`                | string             | none, required                      | Path to the repository. Any directory inside the work tree works.                                                             |
+| `name`                | string             | The last segment of `path`          | Name in the report. `--repos` selects repositories by this name.                                                              |
+| `allBranches`         | boolean            | The top-level `allBranches`         | Overrides the top-level value for this repository.                                                                            |
+| `includeMergeCommits` | boolean            | The top-level `includeMergeCommits` | Overrides the top-level value for this repository.                                                                            |
+| `author`              | string or string[] | The top-level `defaultAuthor`       | Author filter for this repository. It takes a string or an array, like `defaultAuthor`.                                       |
+| `webUrlTemplate`      | string             | none                                | Commit link for a host that GitPulse does not know, such as `https://git.example.com/{path}/commit/{hash}`. See commit links. |
 
 ### Option precedence
 
@@ -110,6 +111,7 @@ The check covers these rules:
 - `allBranches`, `includeMergeCommits` and `redactEmails` are `true` or `false`, at the top level and per repository.
 - `defaultAuthor` and a repository `author` are a string or an array of strings.
 - `defaultDays` is a number of 1 or more. A string such as `"7"` is an error.
+- A repository `webUrlTemplate` starts with `http://` or `https://`, contains `{hash}` and has no placeholder other than `{hash}` and `{path}`.
 - `attribution` is an object. Its `detectors` are objects with a non-empty `name`, an `emailPattern` that compiles and an optional `modelPattern` that compiles and has a capture group. Its `modelAliases` map a model name to a non-empty string.
 - No two repositories have the same name, because `--repos` selects by name. Set `name` on one of them to tell them apart.
 
@@ -164,6 +166,39 @@ Branches: local and remote branches
 | `--json`                              | Print JSON instead of Markdown.                                                                                     |
 | `--no-emails`, `--emails`             | Omit or keep author emails. Overrides `redactEmails`. See omit author emails.                                       |
 | `-h`, `--help`                        | Print the help text.                                                                                                |
+
+### Commit links
+
+When the `origin` remote is on a host that GitPulse knows, the weekly report links each commit to its page on that host. In Markdown, the short hash becomes a link. In JSON, each commit has a `url` field.
+
+| Host            | Commit URL                                                  |
+| --------------- | ----------------------------------------------------------- |
+| `github.com`    | `https://github.com/org/repo/commit/<hash>`                 |
+| `gitlab.com`    | `https://gitlab.com/group/subgroup/repo/commit/<hash>`      |
+| `bitbucket.org` | `https://bitbucket.org/org/repo/commits/<hash>`             |
+| `dev.azure.com` | `https://dev.azure.com/org/project/_git/repo/commit/<hash>` |
+
+GitPulse reads the remote in SCP form (`git@github.com:org/repo.git`) and in `ssh://`, `git://`, `http://` and `https://` form. It also reads GitHub SSH over port 443, which uses the host `ssh.github.com`. For Azure DevOps it reads the HTTPS form `https://dev.azure.com/org/project/_git/repo` and the SSH form `git@ssh.dev.azure.com:v3/org/project/repo`. The link uses only the host and the repository path of the remote. It drops credentials, the port and the `.git` suffix, and it uses the full hash.
+
+```
+- 2026-05-21 [e4d9903](https://github.com/org/my-frontend-app/commit/e4d9903a1b2c3d4e5f60718293a4b5c6d7e8f901) Add login form — John Doe
+```
+
+The commit list sits inside a fenced code block, so a Markdown viewer shows the link as text and does not make it clickable. An LLM that reads the text can copy the link into its summary.
+
+A repository on any other host gets no link, including a self-hosted GitLab, a GitHub Enterprise server and an Azure DevOps remote on the legacy `org.visualstudio.com` host. To link it, set `webUrlTemplate` on the repository:
+
+```json
+{
+  "path": "~/work/backend",
+  "webUrlTemplate": "https://gitlab.example.com/{path}/-/commit/{hash}"
+}
+```
+
+- `{hash}` is the full commit hash. The template must contain it.
+- `{path}` is the repository path of the `origin` remote, without the `.git` suffix. For `git@gitlab.example.com:group/subgroup/repo.git` it is `group/subgroup/repo`.
+- A template wins over a known host, so it also works for a mirror.
+- A template without `{path}` works for a repository that has no remote. A template with `{path}` gives no link when the remote is missing or is a local path.
 
 ## AI attribution report
 
@@ -380,7 +415,7 @@ The author filter still matches on emails. Subjects and unbracketed text in bodi
 
 Commit text is untrusted data, especially with all branches on, because it includes other people's branches. The report puts each commit list inside a fenced code block with at least four backticks, and the instruction tells the model to treat the messages as data. This reduces the risk of prompt injection. It does not remove it.
 
-The report includes remote URLs only in JSON. GitPulse strips embedded credentials from them.
+The report includes remote URLs only in JSON. GitPulse strips embedded credentials from them. The commit links use only the host and the path of the remote, so they never carry credentials.
 
 ## Exit codes
 
@@ -424,7 +459,7 @@ GitHub Actions runs the typecheck, lint, format check and tests on every push to
 | `scripts/git-activity.ts`        | The `git` wrapper, `readCommits()`, `parseGitLog()`, author filters, date parsing and config path lookup. |
 | `scripts/config.ts`              | Config loading and validation.                                                                            |
 | `scripts/claude-attribution.ts`  | Attribution detectors, line matching and aggregation.                                                     |
-| `scripts/remote-url.ts`          | Credential removal from remote URLs.                                                                      |
+| `scripts/remote-url.ts`          | Credential removal from remote URLs and commit links.                                                     |
 | `scripts/types.ts`               | Shared types.                                                                                             |
 
 ## License

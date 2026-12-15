@@ -12,7 +12,7 @@ GitPulse is a TypeScript CLI. It reads a JSON config that lists local Git reposi
 | `scripts/git-activity.ts`        | The `git()` wrapper, `readCommits()`, `parseGitLog()`, author filters, dates.               |
 | `scripts/config.ts`              | Config loading and validation.                                                              |
 | `scripts/claude-attribution.ts`  | `parseAttribution()`, the detectors and the two `aggregate...AttributionStats()` functions. |
-| `scripts/remote-url.ts`          | Credential removal from remote URLs.                                                        |
+| `scripts/remote-url.ts`          | Credential removal from remote URLs and commit links.                                       |
 | `scripts/types.ts`               | Shared types. Keys are sorted alphabetically.                                               |
 | `test/`                          | `node:test` suites. `test/helpers/` builds temporary Git repositories.                      |
 

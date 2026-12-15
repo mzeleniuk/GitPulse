@@ -86,6 +86,16 @@ test("normalizeRepo copies only the options that are set", () => {
   );
 });
 
+test("normalizeRepo keeps a webUrlTemplate", () => {
+  const webUrlTemplate = "https://git.example.com/{path}/commit/{hash}";
+
+  assert.deepEqual(normalizeRepo({ path: "/srv/api", webUrlTemplate }), {
+    name: "api",
+    path: "/srv/api",
+    webUrlTemplate,
+  });
+});
+
 test("resolveRequestedRepoSet is undefined without names", () => {
   assert.equal(resolveRequestedRepoSet(undefined), undefined);
   assert.equal(resolveRequestedRepoSet(""), undefined);

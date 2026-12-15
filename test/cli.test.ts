@@ -317,6 +317,71 @@ describe("CLI against temporary repositories", () => {
       assert.ok(injected > open && injected < close);
     });
 
+    test("--json gives each commit a url and keeps credentials out of it", () => {
+      const result = runCli("weekly-git-activity.ts", ["--config", validConfig, ...RANGE, "--json"]);
+
+      assert.equal(result.status, 0, result.stderr);
+
+      const repo = readRepo(JSON.parse(result.stdout) as Payload, 0);
+
+      assert.equal(repo.commits.length, 3);
+
+      for (const entry of repo.commits) {
+        assert.equal(entry.url, `https://github.com/org/alpha/commit/${entry.hash}`);
+      }
+
+      assert.equal(result.stdout.includes("ghp_secret"), false);
+    });
+
+    test("Markdown output links the short hash inside the fenced block", () => {
+      const json = runCli("weekly-git-activity.ts", ["--config", validConfig, ...RANGE, "--json"]);
+      const markdown = runCli("weekly-git-activity.ts", ["--config", validConfig, ...RANGE]);
+
+      assert.equal(markdown.status, 0, markdown.stderr);
+
+      const lines = markdown.stdout.split("\n");
+      const open = lines.indexOf("````");
+      const close = lines.lastIndexOf("````");
+      const [first] = readRepo(JSON.parse(json.stdout) as Payload, 0).commits;
+
+      assert.ok(first);
+
+      const index = lines.indexOf(
+        `- 2026-05-10 [${first.shortHash}](https://github.com/org/alpha/commit/${first.hash}) Add parser — Ann`,
+      );
+
+      assert.ok(index > open && index < close);
+    });
+
+    test("a repository webUrlTemplate sets the url for a host that is not known", () => {
+      const configPath = writeConfig({
+        allBranches: false,
+        repositories: [
+          {
+            name: "alpha",
+            path: alpha,
+            webUrlTemplate: "https://git.example.com/code/{path}/commit/{hash}",
+          },
+        ],
+      });
+
+      const result = runCli("weekly-git-activity.ts", ["--config", configPath, ...RANGE, "--json"]);
+
+      assert.equal(result.status, 0, result.stderr);
+
+      const [first] = readRepo(JSON.parse(result.stdout) as Payload, 0).commits;
+
+      assert.equal(first?.url, `https://git.example.com/code/org/alpha/commit/${first?.hash}`);
+    });
+
+    test("a commit has no url when the repository has no remote", () => {
+      const configPath = writeConfig({ allBranches: false, repositories: [{ name: "beta", path: beta }] });
+      const result = runCli("weekly-git-activity.ts", ["--config", configPath, ...RANGE, "--json"]);
+
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout.includes('"url"'), false);
+    });
+
     test("--max 0 and --max abc fail with a clear message", () => {
       for (const value of ["0", "abc"]) {
         const result = runCli("weekly-git-activity.ts", ["--config", validConfig, "--max", value]);

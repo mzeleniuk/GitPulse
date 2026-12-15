@@ -95,6 +95,7 @@ test("validateConfig accepts every documented key", () => {
         includeMergeCommits: false,
         name: "shared",
         path: "~/work/components",
+        webUrlTemplate: "https://git.example.com/{path}/commit/{hash}",
       },
       { author: ["Ann", "Bob"], path: "/srv/api" },
     ],
@@ -210,6 +211,78 @@ test("validateConfig rejects options of the wrong type", () => {
   ]) {
     assert.ok(message.includes(`\n  - ${expected}`), expected);
   }
+});
+
+describe("webUrlTemplate", () => {
+  function templateFailure(webUrlTemplate: unknown): string {
+    return failure({ repositories: ["/srv/app", { path: "/srv/api", webUrlTemplate }] });
+  }
+
+  test("is accepted with {hash} alone or with {path}", () => {
+    for (const webUrlTemplate of [
+      "https://git.example.com/api/commit/{hash}",
+      "http://git.example.com/{path}/commit/{hash}",
+      "https://git.example.com/{path}/-/commit/{hash}?w=1",
+    ]) {
+      const { config, warnings } = validateConfig(
+        { repositories: [{ path: "/srv/api", webUrlTemplate }] },
+        CONFIG_PATH,
+      );
+
+      assert.deepEqual(config.repositories, [{ path: "/srv/api", webUrlTemplate }]);
+      assert.deepEqual(warnings, []);
+    }
+  });
+
+  test("must be a non-empty string", () => {
+    for (const [value, got] of [
+      [5, "5"],
+      [null, "null"],
+      ["", `""`],
+      ["  ", `"  "`],
+    ] as const) {
+      assert.equal(
+        templateFailure(value),
+        `Invalid config file ${CONFIG_PATH}\n  - repositories[1].webUrlTemplate must be a non-empty string, got ${got}`,
+      );
+    }
+  });
+
+  test("must contain {hash}", () => {
+    assert.equal(
+      templateFailure("https://git.example.com/{path}"),
+      `Invalid config file ${CONFIG_PATH}\n  - repositories[1].webUrlTemplate must contain {hash}, got "https://git.example.com/{path}"`,
+    );
+  });
+
+  test("must start with http:// or https://", () => {
+    assert.match(
+      templateFailure("git.example.com/{path}/commit/{hash}"),
+      /\n {2}- repositories\[1\]\.webUrlTemplate must start with http:\/\/ or https:\/\/, got /,
+    );
+
+    assert.match(templateFailure("javascript:alert({hash})"), /must start with http:\/\/ or https:\/\//);
+  });
+
+  test("rejects a placeholder with another name once", () => {
+    const message = templateFailure("https://git.example.com/{host}/{host}/{path}/commit/{hash}/{branch}");
+
+    assert.equal(message.match(/unknown placeholder \{host\}/g)?.length, 1);
+    assert.ok(
+      message.includes(
+        "\n  - repositories[1].webUrlTemplate has the unknown placeholder {branch}. Use {hash} or {path}",
+      ),
+    );
+  });
+
+  test("is a repository key, not a top-level key", () => {
+    const { warnings } = validateConfig(
+      { repositories: ["/srv/app"], webUrlTemplate: "https://x/{hash}" },
+      CONFIG_PATH,
+    );
+
+    assert.deepEqual(warnings, [`Warning: config file ${CONFIG_PATH}: unknown key "webUrlTemplate" is ignored`]);
+  });
 });
 
 test("validateConfig lists every problem in one error", () => {

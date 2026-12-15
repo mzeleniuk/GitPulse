@@ -48,6 +48,13 @@ Options:
                                bodies from the output. Overrides config redactEmails
   -h, --help                   Show help
 
+Commit links:
+  A commit gets a url when the origin remote is on github.com, gitlab.com,
+  bitbucket.org or dev.azure.com. The Markdown shows the short hash as a link, and
+  the JSON has a url field. For another host, set "webUrlTemplate" on the
+  repository in the config, for example
+  "https://git.example.com/{path}/commit/{hash}". See the README.
+
 Examples:
   npm run weekly -- --days 7
   npm run weekly -- --days 7 --author "me@example.com|My Name"
@@ -134,7 +141,8 @@ export function toMarkdown(payload: Payload): string {
 
     for (const commit of repo.commits) {
       const date = commit.date.slice(0, 10);
-      commitLines.push(`- ${date} ${commit.shortHash} ${commit.subject} — ${commit.authorName}`);
+      const hash = commit.url ? `[${commit.shortHash}](${commit.url})` : commit.shortHash;
+      commitLines.push(`- ${date} ${hash} ${commit.subject} — ${commit.authorName}`);
 
       if (commit.body) {
         const bodyLines = commit.body

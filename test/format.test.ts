@@ -119,6 +119,37 @@ describe("weekly Markdown", () => {
     assert.deepEqual(fencedLines(markdown), ["- 2026-05-21 abc1234 Add parser — Ann"]);
   });
 
+  test("a commit with a url shows the short hash as a link inside the fence", () => {
+    const url = "https://github.com/org/app/commit/abc1234def5678abc1234def5678abc1234def56";
+
+    const markdown = toMarkdown(
+      payload([
+        repoResult({
+          commits: [
+            makeCommit({
+              authorName: "Ann",
+              date: "2026-05-21T10:00:00+00:00",
+              shortHash: "abc1234",
+              subject: "Add parser",
+              url,
+            }),
+            makeCommit({
+              authorName: "Bob",
+              date: "2026-05-22T10:00:00+00:00",
+              shortHash: "def5678",
+              subject: "Fix parser",
+            }),
+          ],
+        }),
+      ]),
+    );
+
+    assert.deepEqual(fencedLines(markdown), [
+      `- 2026-05-21 [abc1234](${url}) Add parser — Ann`,
+      "- 2026-05-22 def5678 Fix parser — Bob",
+    ]);
+  });
+
   test("body lines are nested bullets and blank lines are dropped", () => {
     const markdown = toMarkdown(
       payload([

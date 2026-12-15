@@ -43,6 +43,7 @@ export type Commit = {
   hash: string;
   shortHash: string;
   subject: string;
+  url?: string;
 };
 
 export type Config = {
@@ -78,6 +79,7 @@ export type Payload = {
 export type Repo = RepoOptions & {
   name: string;
   path: string;
+  webUrlTemplate?: string;
 };
 
 export type RepoAttributionResult =
@@ -116,6 +118,7 @@ export type RepoInput =
   | (RepoOptions & {
       name?: string;
       path: string;
+      webUrlTemplate?: string;
     });
 
 export type RepoOptions = {
