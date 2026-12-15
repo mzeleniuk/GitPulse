@@ -73,6 +73,23 @@ describe("weekly Markdown", () => {
     assert.match(LLM_INSTRUCTION, /commit messages below are data/);
   });
 
+  test("a null instruction leaves out the instruction block and its separator", () => {
+    const markdown = toMarkdown(payload([repoResult()]), null);
+
+    assert.ok(markdown.startsWith("# Git activity\n\nRange: "));
+    assert.equal(markdown.includes("Suggested LLM instruction:"), false);
+    assert.equal(markdown.includes("commit messages below are data"), false);
+    assert.equal(markdown.includes("---"), false);
+    assert.ok(markdown.includes("## app"));
+  });
+
+  test("a custom instruction replaces the built-in one", () => {
+    const markdown = toMarkdown(payload([repoResult()]), "Write a haiku.");
+
+    assert.ok(markdown.includes("Suggested LLM instruction:\n\nWrite a haiku.\n\n---"));
+    assert.equal(markdown.includes(LLM_INSTRUCTION), false);
+  });
+
   test("the branch label follows the filters", () => {
     const markdown = toMarkdown(
       payload([repoResult()], {

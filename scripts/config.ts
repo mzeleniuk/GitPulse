@@ -12,6 +12,7 @@ const CONFIG_KEYS: readonly (keyof Config)[] = [
   "defaultAuthor",
   "defaultDays",
   "includeMergeCommits",
+  "prompt",
   "redactEmails",
   "repositories",
 ];
@@ -326,7 +327,11 @@ function readConfig(raw: unknown, report: Report): Config | undefined {
   const defaultAuthor = readAuthor(raw, "defaultAuthor", "", report);
   const includeMergeCommits = readBoolean(raw, "includeMergeCommits", "", report);
   const redactEmails = readBoolean(raw, "redactEmails", "", report);
-  const { defaultDays } = raw;
+  const { defaultDays, prompt } = raw;
+
+  if (prompt !== undefined && !isNonEmptyString(prompt)) {
+    report.problems.push(mustBe("prompt", "a non-empty string", prompt));
+  }
 
   if (
     defaultDays !== undefined &&
@@ -353,6 +358,7 @@ function readConfig(raw: unknown, report: Report): Config | undefined {
     ...(defaultAuthor !== undefined ? { defaultAuthor } : {}),
     ...(typeof defaultDays === "number" ? { defaultDays } : {}),
     ...(includeMergeCommits !== undefined ? { includeMergeCommits } : {}),
+    ...(isNonEmptyString(prompt) ? { prompt } : {}),
     ...(redactEmails !== undefined ? { redactEmails } : {}),
   };
 }

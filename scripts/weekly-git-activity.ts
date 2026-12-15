@@ -11,8 +11,10 @@ import {
   redactCommit,
   redactFilters,
   resolveConfigPath,
+  resolveInstruction,
   truncationMessage,
 } from "./git-activity.ts";
+import { deliverReport, resolveOutputPath } from "./report-output.ts";
 import type { Filters, Payload, RepoResult } from "./types.ts";
 
 function showHelp() {
@@ -44,6 +46,16 @@ Options:
                                commits and warns when older ones are cut.
                                Defaults to 500
       --json                   Output JSON instead of Markdown
+      --output <path>          Write the report to a file instead of stdout. Creates
+                               missing directories and replaces an existing file.
+                               {date} in the path becomes the local date, YYYY-MM-DD.
+                               Example: reports/{date}.md
+      --copy                   Copy the report to the clipboard with pbcopy (macOS),
+                               wl-copy or xclip (Linux) or clip (Windows)
+      --no-prompt              Omit the suggested LLM instruction from the Markdown
+      --prompt-file <path>     Use the text of this file as the LLM instruction.
+                               Overrides config prompt. The note that commit messages
+                               are data stays
       --no-emails              Omit author emails and bracketed addresses in commit
                                bodies from the output. Overrides config redactEmails
   -h, --help                   Show help
@@ -62,6 +74,9 @@ Examples:
   npm run weekly -- --since 2026-05-20 --until 2026-05-27
   npm run weekly -- --repos my-frontend-app,my-backend-api
   npm run weekly -- --days 7 --fetch
+  npm run weekly -- --days 7 --output "reports/{date}.md"
+  npm run weekly -- --days 7 --no-prompt --copy
+  npm run weekly -- --days 7 --prompt-file my-prompt.txt
 `);
 }
 
@@ -82,17 +97,22 @@ function sameFilters(a: Filters, b: Filters): boolean {
   return a.allBranches === b.allBranches && a.includeMergeCommits === b.includeMergeCommits && a.author === b.author;
 }
 
-export function toMarkdown(payload: Payload): string {
+// The instruction goes above the report. Pass null to leave it out.
+export function toMarkdown(payload: Payload, instruction: string | null = LLM_INSTRUCTION): string {
   const lines: string[] = [];
 
   lines.push(`# Git activity`);
   lines.push("");
-  lines.push("Suggested LLM instruction:");
-  lines.push("");
-  lines.push(LLM_INSTRUCTION);
-  lines.push("");
-  lines.push("---");
-  lines.push("");
+
+  if (instruction !== null) {
+    lines.push("Suggested LLM instruction:");
+    lines.push("");
+    lines.push(instruction);
+    lines.push("");
+    lines.push("---");
+    lines.push("");
+  }
+
   lines.push(
     `Range: ${formatLocalDateTime(new Date(payload.range.since))} → ${formatLocalDateTime(new Date(payload.range.until))} (local)`,
   );
@@ -178,6 +198,18 @@ async function main() {
       json: {
         type: "boolean",
       },
+      output: {
+        type: "string",
+      },
+      copy: {
+        type: "boolean",
+      },
+      prompt: {
+        type: "boolean",
+      },
+      "prompt-file": {
+        type: "string",
+      },
     },
   });
 
@@ -187,6 +219,15 @@ async function main() {
   }
 
   const config = loadConfig(resolveConfigPath(values.config));
+
+  // Resolve these before the slow Git work, so a bad path fails at once.
+  const instruction = resolveInstruction({
+    config,
+    prompt: values.prompt,
+    promptFile: values["prompt-file"],
+  });
+
+  const outputPath = values.output !== undefined ? resolveOutputPath(values.output, new Date()) : undefined;
 
   const run = resolveRunOptions(values, config, {
     defaultRange: (until) => {
@@ -243,11 +284,12 @@ async function main() {
     repositories: results,
   };
 
-  if (values.json) {
-    console.log(JSON.stringify(payload, null, 2));
-  } else {
-    console.log(toMarkdown(payload));
-  }
+  const report = values.json ? JSON.stringify(payload, null, 2) : toMarkdown(payload, instruction);
+
+  await deliverReport(report, {
+    copy: values.copy ?? false,
+    ...(outputPath !== undefined ? { outputPath } : {}),
+  });
 
   setExitCodeForFailures(collected);
 }

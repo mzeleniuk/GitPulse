@@ -52,6 +52,7 @@ export type Config = {
   defaultAuthor?: string | string[];
   defaultDays?: number;
   includeMergeCommits?: boolean;
+  prompt?: string;
   redactEmails?: boolean;
   repositories: RepoInput[];
 };

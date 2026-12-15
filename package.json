@@ -1,6 +1,6 @@
 {
   "name": "git-pulse",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "description": "CLI for reporting Git activity and AI commit attribution across multiple repositories.",
   "private": true,
   "repository": {

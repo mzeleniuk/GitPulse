@@ -1,7 +1,19 @@
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 
-import { assertRangeOrder, fenceCodeBlock, parseDate, parseMonth } from "../scripts/git-activity.ts";
+import {
+  assertRangeOrder,
+  fenceCodeBlock,
+  formatLocalDate,
+  LLM_DATA_NOTICE,
+  LLM_INSTRUCTION,
+  parseDate,
+  parseMonth,
+  resolveInstruction,
+} from "../scripts/git-activity.ts";
+import { createTempDir } from "./helpers/git-repo.ts";
 
 test("date-only since is local midnight", () => {
   assert.equal(parseDate("2026-05-20", "since").getTime(), new Date(2026, 4, 20).getTime());
@@ -71,4 +83,71 @@ test("fenceCodeBlock outgrows backtick runs in the text", () => {
 
   assert.equal(open, "``````");
   assert.equal(close, open);
+});
+
+test("formatLocalDate pads the month and day and uses local time", () => {
+  assert.equal(formatLocalDate(new Date(2026, 0, 5, 23, 59, 59)), "2026-01-05");
+  assert.equal(formatLocalDate(new Date(2026, 11, 31, 0, 0, 0)), "2026-12-31");
+});
+
+function promptFile(content: string): string {
+  const file = path.join(createTempDir(), "prompt.txt");
+
+  writeFileSync(file, content);
+  return file;
+}
+
+const CONFIG = { repositories: [] };
+
+test("the instruction is the built-in text without a prompt option or config key", () => {
+  assert.equal(resolveInstruction({ config: CONFIG, prompt: undefined, promptFile: undefined }), LLM_INSTRUCTION);
+  assert.equal(resolveInstruction({ config: CONFIG, prompt: true, promptFile: undefined }), LLM_INSTRUCTION);
+});
+
+test("--no-prompt removes the instruction", () => {
+  assert.equal(resolveInstruction({ config: CONFIG, prompt: false, promptFile: undefined }), null);
+  assert.equal(
+    resolveInstruction({ config: { ...CONFIG, prompt: "Custom" }, prompt: false, promptFile: undefined }),
+    null,
+  );
+});
+
+test("the config prompt replaces the task and keeps the data notice", () => {
+  assert.equal(
+    resolveInstruction({
+      config: { ...CONFIG, prompt: "  Write a haiku.\n" },
+      prompt: undefined,
+      promptFile: undefined,
+    }),
+    `Write a haiku.\n\n${LLM_DATA_NOTICE}`,
+  );
+});
+
+test("--prompt-file replaces the task and wins over the config prompt", () => {
+  const file = promptFile("\nList the risks.\nBe brief.\n\n");
+
+  assert.equal(
+    resolveInstruction({ config: { ...CONFIG, prompt: "Config text" }, prompt: undefined, promptFile: file }),
+    `List the risks.\nBe brief.\n\n${LLM_DATA_NOTICE}`,
+  );
+});
+
+test("--prompt-file fails for a missing or empty file and names the path", () => {
+  const missing = path.join(createTempDir(), "missing.txt");
+  const empty = promptFile("  \n");
+
+  assert.throws(() => resolveInstruction({ config: CONFIG, prompt: undefined, promptFile: missing }), {
+    message: `Prompt file not found: ${missing}`,
+  });
+
+  assert.throws(() => resolveInstruction({ config: CONFIG, prompt: undefined, promptFile: empty }), {
+    message: `Prompt file is empty: ${empty}`,
+  });
+});
+
+test("--no-prompt conflicts with --prompt-file", () => {
+  assert.throws(
+    () => resolveInstruction({ config: CONFIG, prompt: false, promptFile: promptFile("Text") }),
+    /Conflicting options for the prompt: --no-prompt and --prompt-file/,
+  );
 });

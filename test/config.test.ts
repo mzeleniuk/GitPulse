@@ -86,6 +86,7 @@ test("validateConfig accepts every documented key", () => {
     defaultAuthor: ["Ann <ann@example.com>", "Bob"],
     defaultDays: 14,
     includeMergeCommits: true,
+    prompt: "Write a short status update.",
     redactEmails: true,
     repositories: [
       "~/code/app",
@@ -175,6 +176,21 @@ test("validateConfig names defaultDays when it is not a number of 1 or more", ()
     assert.equal(
       failure({ defaultDays: value, repositories: ["/srv/app"] }),
       `Invalid config file ${CONFIG_PATH}\n  - defaultDays must be a number of 1 or more, got ${got}`,
+    );
+  }
+});
+
+test("validateConfig names prompt when it is not a non-empty string", () => {
+  for (const [value, got] of [
+    ["", `""`],
+    ["  ", `"  "`],
+    [7, "7"],
+    [null, "null"],
+    [["a"], "an array"],
+  ] as const) {
+    assert.equal(
+      failure({ prompt: value, repositories: ["/srv/app"] }),
+      `Invalid config file ${CONFIG_PATH}\n  - prompt must be a non-empty string, got ${got}`,
     );
   }
 });
