@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 
 import { compileEmailPattern, compileModelPattern } from "./claude-attribution.ts";
-import { errorMessage, isScanInput, normalizeRepo, WEEK_START_DAYS } from "./git-activity.ts";
+import { compileExcludePattern, errorMessage, isScanInput, normalizeRepo, WEEK_START_DAYS } from "./git-activity.ts";
 import type { AttributionConfig, AttributionDetectorConfig, Config, RepoInput, ScanInput, WeekStart } from "./types.ts";
 
 type Report = { problems: string[]; warnings: string[] };
@@ -11,6 +11,8 @@ const CONFIG_KEYS: readonly (keyof Config)[] = [
   "attribution",
   "defaultAuthor",
   "defaultDays",
+  "excludeAuthors",
+  "excludeSubjects",
   "includeMergeCommits",
   "prompt",
   "redactEmails",
@@ -21,7 +23,16 @@ const CONFIG_KEYS: readonly (keyof Config)[] = [
 const ATTRIBUTION_KEYS = ["detectors", "modelAliases"];
 const DETECTOR_KEYS = ["emailPattern", "modelPattern", "name"];
 const SCAN_KEYS = ["depth", "exclude", "scan"];
-const REPO_KEYS = ["allBranches", "author", "includeMergeCommits", "name", "path", "webUrlTemplate"];
+const REPO_KEYS = [
+  "allBranches",
+  "author",
+  "excludeAuthors",
+  "excludeSubjects",
+  "includeMergeCommits",
+  "name",
+  "path",
+  "webUrlTemplate",
+];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -102,6 +113,44 @@ function readAuthor(
   });
 
   return authors;
+}
+
+// Reads a list of regular expressions for excludeAuthors or excludeSubjects. A
+// pattern that does not compile is a problem, so the command stops before it
+// reads any commit.
+function readExcludeList(
+  source: Record<string, unknown>,
+  key: string,
+  prefix: string,
+  report: Report,
+): string[] | undefined {
+  const value = source[key];
+  const at = `${prefix}${key}`;
+
+  if (value === undefined) return undefined;
+
+  if (!Array.isArray(value)) {
+    report.problems.push(mustBe(at, "an array of regular expressions", value));
+    return undefined;
+  }
+
+  const patterns: string[] = [];
+
+  value.forEach((pattern: unknown, index) => {
+    if (!isNonEmptyString(pattern)) {
+      report.problems.push(mustBe(`${at}[${index}]`, "a non-empty regular expression", pattern));
+      return;
+    }
+
+    try {
+      compileExcludePattern(pattern);
+      patterns.push(pattern);
+    } catch (error) {
+      report.problems.push(`${at}[${index}] is not a valid pattern: ${errorMessage(error)}`);
+    }
+  });
+
+  return patterns;
 }
 
 // Reads a regular expression written as a string. A pattern that does not
@@ -323,6 +372,8 @@ function readRepoEntry(entry: unknown, index: number, report: Report): RepoInput
 
   const allBranches = readBoolean(entry, "allBranches", prefix, report);
   const author = readAuthor(entry, "author", prefix, report);
+  const excludeAuthors = readExcludeList(entry, "excludeAuthors", prefix, report);
+  const excludeSubjects = readExcludeList(entry, "excludeSubjects", prefix, report);
   const includeMergeCommits = readBoolean(entry, "includeMergeCommits", prefix, report);
   const webUrlTemplate = readWebUrlTemplate(entry, at, report);
 
@@ -335,6 +386,8 @@ function readRepoEntry(entry: unknown, index: number, report: Report): RepoInput
     ...(typeof name === "string" ? { name } : {}),
     ...(allBranches !== undefined ? { allBranches } : {}),
     ...(author !== undefined ? { author } : {}),
+    ...(excludeAuthors !== undefined ? { excludeAuthors } : {}),
+    ...(excludeSubjects !== undefined ? { excludeSubjects } : {}),
     ...(includeMergeCommits !== undefined ? { includeMergeCommits } : {}),
     ...(webUrlTemplate !== undefined ? { webUrlTemplate } : {}),
   };
@@ -386,6 +439,8 @@ function readConfig(raw: unknown, report: Report): Config | undefined {
   const allBranches = readBoolean(raw, "allBranches", "", report);
   const attribution = readAttribution(raw.attribution, report);
   const defaultAuthor = readAuthor(raw, "defaultAuthor", "", report);
+  const excludeAuthors = readExcludeList(raw, "excludeAuthors", "", report);
+  const excludeSubjects = readExcludeList(raw, "excludeSubjects", "", report);
   const includeMergeCommits = readBoolean(raw, "includeMergeCommits", "", report);
   const redactEmails = readBoolean(raw, "redactEmails", "", report);
   const { defaultDays, prompt } = raw;
@@ -419,6 +474,8 @@ function readConfig(raw: unknown, report: Report): Config | undefined {
     ...(attribution !== undefined ? { attribution } : {}),
     ...(defaultAuthor !== undefined ? { defaultAuthor } : {}),
     ...(typeof defaultDays === "number" ? { defaultDays } : {}),
+    ...(excludeAuthors !== undefined ? { excludeAuthors } : {}),
+    ...(excludeSubjects !== undefined ? { excludeSubjects } : {}),
     ...(includeMergeCommits !== undefined ? { includeMergeCommits } : {}),
     ...(isNonEmptyString(prompt) ? { prompt } : {}),
     ...(redactEmails !== undefined ? { redactEmails } : {}),

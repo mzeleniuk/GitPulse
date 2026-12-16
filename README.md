@@ -41,6 +41,8 @@ A leading `~` in a path expands to your home directory.
   "allBranches": true,
   "defaultAuthor": ["John Doe <john.doe@example.com>"],
   "defaultDays": 7,
+  "excludeAuthors": ["\\[bot\\]"],
+  "excludeSubjects": ["^Bump ", "^v\\d+\\.\\d+\\.\\d+$"],
   "includeMergeCommits": false,
   "redactEmails": false,
   "weekStartsOn": "monday",
@@ -63,17 +65,19 @@ A leading `~` in a path expands to your home directory.
 
 ### Top-level keys
 
-| Key                   | Type               | Default          | Meaning                                                                                                    |
-| --------------------- | ------------------ | ---------------- | ---------------------------------------------------------------------------------------------------------- |
-| `repositories`        | array              | none, required   | Repositories to report on. Each entry is a path string, a repository object or a scan object, see below.   |
-| `allBranches`         | boolean            | `true`           | Read local and remote branches. `false` reads only the current branch.                                     |
-| `includeMergeCommits` | boolean            | `false`          | Include merge commits.                                                                                     |
-| `defaultAuthor`       | string or string[] | no author filter | Author filter. A string is a regular expression. Each array entry is matched literally. See author filter. |
-| `defaultDays`         | number, 1 or more  | `7`              | Trailing days for `npm run weekly` when you pass neither `--days` nor `--since`.                           |
-| `weekStartsOn`        | string             | `"monday"`       | First day of the week for `--period this-week` and `last-week`, a lower case day name. See dates.          |
-| `redactEmails`        | boolean            | `false`          | Omit author emails from both reports. See omit author emails.                                              |
-| `prompt`              | string             | Built-in text    | Replaces the suggested LLM instruction in the weekly Markdown. See prompt.                                 |
-| `attribution`         | object             | Claude only      | Rules for the attribution report: `detectors` and `modelAliases`. See detectors and model aliases.         |
+| Key                   | Type               | Default          | Meaning                                                                                                          |
+| --------------------- | ------------------ | ---------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `repositories`        | array              | none, required   | Repositories to report on. Each entry is a path string, a repository object or a scan object, see below.         |
+| `allBranches`         | boolean            | `true`           | Read local and remote branches. `false` reads only the current branch.                                           |
+| `includeMergeCommits` | boolean            | `false`          | Include merge commits.                                                                                           |
+| `defaultAuthor`       | string or string[] | no author filter | Author filter. A string is a regular expression. Each array entry is matched literally. See author filter.       |
+| `defaultDays`         | number, 1 or more  | `7`              | Trailing days for `npm run weekly` when you pass neither `--days` nor `--since`.                                 |
+| `weekStartsOn`        | string             | `"monday"`       | First day of the week for `--period this-week` and `last-week`, a lower case day name. See dates.                |
+| `excludeAuthors`      | string[]           | none             | Regular expressions. A commit whose `Name <email>` matches one is left out of both reports. See exclude commits. |
+| `excludeSubjects`     | string[]           | none             | Regular expressions. A commit whose subject matches one is left out of both reports. See exclude commits.        |
+| `redactEmails`        | boolean            | `false`          | Omit author emails from both reports. See omit author emails.                                                    |
+| `prompt`              | string             | Built-in text    | Replaces the suggested LLM instruction in the weekly Markdown. See prompt.                                       |
+| `attribution`         | object             | Claude only      | Rules for the attribution report: `detectors` and `modelAliases`. See detectors and model aliases.               |
 
 ### Repository keys
 
@@ -86,6 +90,8 @@ A repository entry is a path string, an object with these keys, or a scan object
 | `allBranches`         | boolean            | The top-level `allBranches`         | Overrides the top-level value for this repository.                                                                            |
 | `includeMergeCommits` | boolean            | The top-level `includeMergeCommits` | Overrides the top-level value for this repository.                                                                            |
 | `author`              | string or string[] | The top-level `defaultAuthor`       | Author filter for this repository. It takes a string or an array, like `defaultAuthor`.                                       |
+| `excludeAuthors`      | string[]           | The top-level `excludeAuthors`      | Replaces the top-level list for this repository. `[]` turns the global exclusions off. See exclude commits.                   |
+| `excludeSubjects`     | string[]           | The top-level `excludeSubjects`     | Replaces the top-level list for this repository. `[]` turns the global exclusions off. See exclude commits.                   |
 | `webUrlTemplate`      | string             | none                                | Commit link for a host that GitPulse does not know, such as `https://git.example.com/{path}/commit/{hash}`. See commit links. |
 
 ### Scan keys
@@ -137,6 +143,7 @@ The check covers these rules:
 - A scan object's `depth` is a whole number of 1 or more, and its `exclude` is an array of non-empty strings.
 - `allBranches`, `includeMergeCommits` and `redactEmails` are `true` or `false`, at the top level and per repository.
 - `prompt` is a non-empty string.
+- `excludeAuthors` and `excludeSubjects`, at the top level and per repository, are arrays of non-empty strings that compile as regular expressions.
 - `defaultAuthor` and a repository `author` are a string or an array of strings.
 - `defaultDays` is a number of 1 or more. A string such as `"7"` is an error.
 - A repository `webUrlTemplate` starts with `http://` or `https://`, contains `{hash}` and has no placeholder other than `{hash}` and `{path}`.
@@ -196,27 +203,28 @@ Branches: local and remote branches
 
 ### Weekly options
 
-| Option                                | Meaning                                                                                                             |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `-c`, `--config <path>`               | Path to the config file. See config file location.                                                                  |
-| `-d`, `--days <number>`               | Number of trailing days. Defaults to `defaultDays`, then `7`. Ignored when you pass `--since`.                      |
-| `--since <date>`                      | Start of the range. See dates.                                                                                      |
-| `--until <date>`                      | End of the range. Defaults to now. See dates.                                                                       |
-| `--period <name>`                     | A named period such as `last-week`. Fails if you pass `--days`, `--since` or `--until`. See dates.                  |
-| `-a`, `--author <regex>`              | Author filter. See author filter.                                                                                   |
-| `-r`, `--repos <names>`               | Comma-separated repository names to include, for example `app,api`.                                                 |
-| `--merges`, `--no-merges`             | Include or exclude merge commits. `--include-merges` is an alias for `--merges`.                                    |
-| `--all-branches`, `--no-all-branches` | Read local and remote branches, or only the current branch. `--current-branch` is an alias for `--no-all-branches`. |
-| `--bodies`                            | Include full commit bodies.                                                                                         |
-| `--fetch`                             | Run `git fetch --all --prune` before reading the log. See fetch and commit limit.                                   |
-| `--max <number>`                      | Maximum commits per repository. Defaults to `500`. See fetch and commit limit.                                      |
-| `--json`                              | Print JSON instead of Markdown.                                                                                     |
-| `--output <path>`                     | Write the report to a file instead of stdout. See output file and clipboard.                                        |
-| `--copy`                              | Copy the report to the clipboard. See output file and clipboard.                                                    |
-| `--no-prompt`                         | Leave the suggested LLM instruction out of the Markdown. See prompt.                                                |
-| `--prompt-file <path>`                | Use the text of a file as the LLM instruction. Overrides the `prompt` key. See prompt.                              |
-| `--no-emails`, `--emails`             | Omit or keep author emails. Overrides `redactEmails`. See omit author emails.                                       |
-| `-h`, `--help`                        | Print the help text.                                                                                                |
+| Option                                    | Meaning                                                                                                              |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `-c`, `--config <path>`                   | Path to the config file. See config file location.                                                                   |
+| `-d`, `--days <number>`                   | Number of trailing days. Defaults to `defaultDays`, then `7`. Ignored when you pass `--since`.                       |
+| `--since <date>`                          | Start of the range. See dates.                                                                                       |
+| `--until <date>`                          | End of the range. Defaults to now. See dates.                                                                        |
+| `--period <name>`                         | A named period such as `last-week`. Fails if you pass `--days`, `--since` or `--until`. See dates.                   |
+| `-a`, `--author <regex>`                  | Author filter. See author filter.                                                                                    |
+| `-r`, `--repos <names>`                   | Comma-separated repository names to include, for example `app,api`.                                                  |
+| `--merges`, `--no-merges`                 | Include or exclude merge commits. `--include-merges` is an alias for `--merges`.                                     |
+| `--all-branches`, `--no-all-branches`     | Read local and remote branches, or only the current branch. `--current-branch` is an alias for `--no-all-branches`.  |
+| `--bodies`                                | Include full commit bodies.                                                                                          |
+| `--strip-trailers`, `--no-strip-trailers` | Drop the trailer block from the bodies, or keep it. On for Markdown and off for JSON by default. See strip trailers. |
+| `--fetch`                                 | Run `git fetch --all --prune` before reading the log. See fetch and commit limit.                                    |
+| `--max <number>`                          | Maximum commits per repository. Defaults to `500`. See fetch and commit limit.                                       |
+| `--json`                                  | Print JSON instead of Markdown.                                                                                      |
+| `--output <path>`                         | Write the report to a file instead of stdout. See output file and clipboard.                                         |
+| `--copy`                                  | Copy the report to the clipboard. See output file and clipboard.                                                     |
+| `--no-prompt`                             | Leave the suggested LLM instruction out of the Markdown. See prompt.                                                 |
+| `--prompt-file <path>`                    | Use the text of a file as the LLM instruction. Overrides the `prompt` key. See prompt.                               |
+| `--no-emails`, `--emails`                 | Omit or keep author emails. Overrides `redactEmails`. See omit author emails.                                        |
+| `-h`, `--help`                            | Print the help text.                                                                                                 |
 
 ### Output file and clipboard
 
@@ -395,18 +403,19 @@ Detectors from the config come before the built-in one, in the order you list th
 
 `--json` prints one JSON document instead of the text report. The repositories are in config order. A failed repository has an `error` and no `stats`, and the command exits with code 2 after it prints the document.
 
-| Field                      | Meaning                                                                                                                                                   |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `generatedAt`              | ISO timestamp of the run.                                                                                                                                 |
-| `range`                    | `since` and `until` as ISO timestamps in UTC.                                                                                                             |
-| `filters`                  | The global filters: `allBranches`, `includeMergeCommits` and, when set, `author`.                                                                         |
-| `repositories[].name`      | Repository name.                                                                                                                                          |
-| `repositories[].error`     | Error message. Present when the repository failed.                                                                                                        |
-| `repositories[].filters`   | The filters of this repository after the per-repository overrides.                                                                                        |
-| `repositories[].stats`     | `totalCommits`, `attributedCommits`, `attributionRate`, `byTool`, `byModel` and `byAuthor`. Rates are percentages with one decimal place.                 |
-| `repositories[].warnings`  | Messages such as a failed fetch. Present when there are any.                                                                                              |
-| `repositories[].truncated` | `true` when `--max` cut older commits. Present only then.                                                                                                 |
-| `totals`                   | The same shape as `stats`, across all repositories that were read. Each commit counts once, by hash. It has zero counts when every repository has failed. |
+| Field                          | Meaning                                                                                                                                                   |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `generatedAt`                  | ISO timestamp of the run.                                                                                                                                 |
+| `range`                        | `since` and `until` as ISO timestamps in UTC.                                                                                                             |
+| `filters`                      | The global filters: `allBranches`, `includeMergeCommits` and, when set, `author`.                                                                         |
+| `repositories[].name`          | Repository name.                                                                                                                                          |
+| `repositories[].error`         | Error message. Present when the repository failed.                                                                                                        |
+| `repositories[].filters`       | The filters of this repository after the per-repository overrides.                                                                                        |
+| `repositories[].stats`         | `totalCommits`, `attributedCommits`, `attributionRate`, `byTool`, `byModel` and `byAuthor`. Rates are percentages with one decimal place.                 |
+| `repositories[].excludedCount` | Number of commits left out by `excludeAuthors` and `excludeSubjects`. Present only when it is above zero.                                                 |
+| `repositories[].warnings`      | Messages such as a failed fetch. Present when there are any.                                                                                              |
+| `repositories[].truncated`     | `true` when `--max` cut older commits. Present only then.                                                                                                 |
+| `totals`                       | The same shape as `stats`, across all repositories that were read. Each commit counts once, by hash. It has zero counts when every repository has failed. |
 
 ```json
 {
@@ -502,6 +511,31 @@ In the config, a `defaultAuthor` or repository `author` string is a regular expr
 `--fetch` never prompts for a password. If a fetch fails or takes longer than 60 seconds, the repository gets a warning, and the report is built from the local data.
 
 `--max` must be a positive integer. When a repository has more commits than the limit, the report keeps the most recent commits and prints a warning on stderr and in the report. In JSON, the repository has `"truncated": true`. Raise `--max` to see older commits.
+
+### Exclude commits
+
+Bots, dependency bumps and version tags add noise to a summary. List regular expressions in the config to leave them out of both reports:
+
+```json
+{
+  "excludeAuthors": ["\\[bot\\]"],
+  "excludeSubjects": ["^Bump ", "^v\\d+\\.\\d+\\.\\d+$"],
+  "repositories": ["~/code/my-frontend-app", { "path": "~/work/shared-components", "excludeAuthors": [] }]
+}
+```
+
+- A pattern is a JavaScript regular expression, case insensitive, that matches anywhere in the text. Backslashes are doubled in JSON.
+- `excludeAuthors` matches the `Name <email>` form of the author, so a pattern can match the name or the email. `excludeSubjects` matches the first line of the commit message.
+- A commit that matches any pattern is dropped. GitPulse applies the patterns in TypeScript after `git log`, so they do not follow the regex rules of `--author`.
+- A repository list replaces the global list for that repository. An empty list `[]` turns the global exclusions off for it.
+- `--max` counts the commits that Git returns, so excluded commits use up part of the limit.
+- The weekly Markdown prints `_1 commit excluded._` under the repository heading, and the weekly JSON has `excludedCount` on the repository. The attribution text report prints `1 commit excluded.` under the repository totals, and its JSON has the same `excludedCount`. Both fields appear only when a commit was excluded. The weekly totals and the attribution counts do not include excluded commits.
+
+### Strip trailers
+
+With `--bodies`, a body can end in a trailer block, such as `Co-Authored-By` and `Signed-off-by` lines. The weekly Markdown drops that block by default, so it does not print each trailer as a bullet. The weekly JSON keeps the full body. Pass `--strip-trailers` to drop the block from JSON, or `--no-strip-trailers` to keep it in Markdown.
+
+The block is the last paragraph of the body, and only when every line of it is a `Key: value` trailer or a continuation line that starts with whitespace. A paragraph that mixes prose and trailers stays. A body that is only trailers is left out of the commit. The option has no effect without `--bodies`. The attribution report reads the full bodies and is not affected.
 
 ### Omit author emails
 

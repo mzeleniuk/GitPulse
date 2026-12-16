@@ -115,6 +115,87 @@ export function redactFilters(filters: Filters): Filters {
   return rest;
 }
 
+// Compiles an exclude pattern. The match is case insensitive and finds the
+// pattern anywhere in the text, like the author filter. Throws on an invalid
+// pattern.
+export function compileExcludePattern(pattern: string): RegExp {
+  return new RegExp(pattern, "i");
+}
+
+// Precedence: repository config, then global config. A repository list replaces
+// the global one, so an empty list turns the global exclusions off.
+export function resolveExclusions(options: { config: Config; repo?: Repo }): {
+  authors: string[];
+  subjects: string[];
+} {
+  const { config, repo } = options;
+
+  return {
+    authors: repo?.excludeAuthors ?? config.excludeAuthors ?? [],
+    subjects: repo?.excludeSubjects ?? config.excludeSubjects ?? [],
+  };
+}
+
+// Drops the commits whose author or subject matches an exclude pattern. An
+// author is matched as "Name <email>", so a pattern can match either part. The
+// filter runs in TypeScript, not in Git, so it does not depend on the regex
+// flavour of git log. It runs on the commits that Git returned, so --max counts
+// the excluded commits too.
+export function excludeCommits(
+  commits: Commit[],
+  exclusions: { authors: string[]; subjects: string[] },
+): { commits: Commit[]; excludedCount: number } {
+  if (!exclusions.authors.length && !exclusions.subjects.length) {
+    return { commits, excludedCount: 0 };
+  }
+
+  const authors = exclusions.authors.map(compileExcludePattern);
+  const subjects = exclusions.subjects.map(compileExcludePattern);
+
+  const kept = commits.filter((commit) => {
+    const author = `${commit.authorName} <${commit.authorEmail ?? ""}>`;
+    return (
+      !authors.some((pattern) => pattern.test(author)) && !subjects.some((pattern) => pattern.test(commit.subject))
+    );
+  });
+
+  return { commits: kept, excludedCount: commits.length - kept.length };
+}
+
+export function excludedMessage(count: number): string {
+  return `${count} ${count === 1 ? "commit" : "commits"} excluded`;
+}
+
+// A trailer line is "Key: value" with a key of letters, digits and hyphens. A
+// line that starts with whitespace continues the line above.
+const TRAILER_LINE = /^[A-Za-z][A-Za-z0-9-]*[ \t]*:[ \t]*\S/;
+const CONTINUATION_LINE = /^[ \t]+\S/;
+
+// Removes the trailer block, such as Co-Authored-By and Signed-off-by lines.
+// Like Git, it reads the last paragraph of the body as the block, and only when
+// every line of it is a trailer or a continuation of one. Returns the body
+// unchanged when it has no trailer block, and undefined when nothing else is left.
+export function stripTrailers(body: string): string | undefined {
+  const paragraphs = body.trim().split(/\n[ \t]*\n/);
+  const last = paragraphs.at(-1) ?? "";
+  const lines = last.split("\n").map((line) => line.trimEnd());
+
+  const isTrailerBlock =
+    TRAILER_LINE.test(lines[0] ?? "") && lines.every((line) => TRAILER_LINE.test(line) || CONTINUATION_LINE.test(line));
+
+  if (!isTrailerBlock) return body;
+  return paragraphs.slice(0, -1).join("\n\n").trim() || undefined;
+}
+
+export function withoutTrailers(commit: Commit): Commit {
+  if (commit.body === undefined) return commit;
+
+  const { body: _body, ...rest } = commit;
+  const body = stripTrailers(commit.body);
+
+  return { ...rest, ...(body !== undefined ? { body } : {}) };
+}
+
 export function parseMaxCommits(value: string | undefined, defaultValue: number): number {
   if (value === undefined) return defaultValue;
 
@@ -355,6 +436,8 @@ export function normalizeRepo(repo: RepoInput): Repo {
     name: repo.name || path.basename(repoPath),
     path: repoPath,
     ...(repo.author !== undefined ? { author: repo.author } : {}),
+    ...(repo.excludeAuthors !== undefined ? { excludeAuthors: repo.excludeAuthors } : {}),
+    ...(repo.excludeSubjects !== undefined ? { excludeSubjects: repo.excludeSubjects } : {}),
     ...(repo.includeMergeCommits !== undefined ? { includeMergeCommits: repo.includeMergeCommits } : {}),
     ...(repo.allBranches !== undefined ? { allBranches: repo.allBranches } : {}),
     ...(repo.webUrlTemplate !== undefined ? { webUrlTemplate: repo.webUrlTemplate } : {}),

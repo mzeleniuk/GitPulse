@@ -8,6 +8,7 @@ import {
 import { collectRepoCommits, commonOptions, resolveRunOptions, runCli, setExitCodeForFailures } from "./cli-common.ts";
 import { loadConfig } from "./config.ts";
 import {
+  excludedMessage,
   filterRepos,
   formatLocalDateTime,
   parseMonth,
@@ -54,6 +55,11 @@ Options:
       --no-emails              Print author names without emails. Overrides config
                                redactEmails
   -h, --help                   Show help
+
+Excluded commits:
+  The config keys "excludeAuthors" and "excludeSubjects" list case insensitive regular
+  expressions. A commit whose "Name <email>" or subject matches one is left out of the
+  counts, and the report shows how many. See the README.
 
 Attribution:
   A commit counts when a line of its message starts with Co-Authored-By: and has an
@@ -151,7 +157,17 @@ export function formatReport(
       lines.push(`Warning: ${warning}`);
     }
 
-    lines.push(...formatStats(result.stats, result.truncated ? [truncationMessage(result.stats.totalCommits)] : []));
+    const notes: string[] = [];
+
+    if (result.excludedCount) {
+      notes.push(`${excludedMessage(result.excludedCount)}.`);
+    }
+
+    if (result.truncated) {
+      notes.push(truncationMessage(result.stats.totalCommits + (result.excludedCount ?? 0)));
+    }
+
+    lines.push(...formatStats(result.stats, notes));
     lines.push("");
   }
 
@@ -210,6 +226,7 @@ async function main() {
         redactEmails: run.redactEmails,
         rules,
       }),
+      ...(repo.excludedCount ? { excludedCount: repo.excludedCount } : {}),
       ...(repo.warnings.length ? { warnings: repo.warnings } : {}),
       ...(repo.truncated ? { truncated: repo.truncated } : {}),
     };

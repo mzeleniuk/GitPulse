@@ -51,6 +51,8 @@ export type Config = {
   attribution?: AttributionConfig;
   defaultAuthor?: string | string[];
   defaultDays?: number;
+  excludeAuthors?: string[];
+  excludeSubjects?: string[];
   includeMergeCommits?: boolean;
   prompt?: string;
   redactEmails?: boolean;
@@ -89,6 +91,7 @@ export type Repo = RepoOptions & {
 export type RepoAttributionResult =
   | { error: string; name: string }
   | {
+      excludedCount?: number;
       filters?: Filters;
       name: string;
       stats: RepoAttributionStats;
@@ -109,6 +112,7 @@ export type RepoCommits =
   | { error: string; name: string; path: string }
   | {
       commits: Commit[];
+      excludedCount: number;
       filters: Filters;
       name: string;
       path: string;
@@ -128,6 +132,8 @@ export type RepoInput =
 export type RepoOptions = {
   allBranches?: boolean;
   author?: string | string[];
+  excludeAuthors?: string[];
+  excludeSubjects?: string[];
   includeMergeCommits?: boolean;
 };
 
@@ -136,6 +142,7 @@ export type RepoResult =
   | {
       commitCount: number;
       commits: Commit[];
+      excludedCount?: number;
       filters?: Filters;
       name: string;
       path: string;

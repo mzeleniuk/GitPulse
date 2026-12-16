@@ -4,6 +4,7 @@ import { collectRepoCommits, commonOptions, resolveRunOptions, runCli, setExitCo
 import { loadConfig } from "./config.ts";
 import {
   DAY_MS,
+  excludedMessage,
   fenceCodeBlock,
   filterRepos,
   formatLocalDateTime,
@@ -13,6 +14,7 @@ import {
   resolveConfigPath,
   resolveInstruction,
   truncationMessage,
+  withoutTrailers,
 } from "./git-activity.ts";
 import { deliverReport, resolveOutputPath } from "./report-output.ts";
 import type { Filters, Payload, RepoResult } from "./types.ts";
@@ -45,6 +47,10 @@ Options:
                                branch. Defaults to all branches. Overrides the config
                                (--current-branch is an alias for --no-all-branches)
       --bodies                 Include full commit bodies
+      --strip-trailers, --no-strip-trailers
+                               Drop the trailer block (Co-Authored-By, Signed-off-by)
+                               from the bodies. Defaults to on for Markdown and off
+                               for JSON. Only affects --bodies
       --fetch                  Run git fetch --all --prune before reading logs
       --max <number>           Maximum commits per repository. Keeps the most recent
                                commits and warns when older ones are cut.
@@ -63,6 +69,11 @@ Options:
       --no-emails              Omit author emails and bracketed addresses in commit
                                bodies from the output. Overrides config redactEmails
   -h, --help                   Show help
+
+Excluded commits:
+  The config keys "excludeAuthors" and "excludeSubjects" list case insensitive regular
+  expressions. A commit whose "Name <email>" or subject matches one is left out, and
+  the report shows how many. A repository list replaces the global one. See the README.
 
 Commit links:
   A commit gets a url when the origin remote is on github.com, gitlab.com,
@@ -151,6 +162,11 @@ export function toMarkdown(payload: Payload, instruction: string | null = LLM_IN
       lines.push("");
     }
 
+    if (repo.excludedCount) {
+      lines.push(`_${excludedMessage(repo.excludedCount)}._`);
+      lines.push("");
+    }
+
     if (repo.commitCount === 0) {
       lines.push("_No commits found._");
       lines.push("");
@@ -158,7 +174,7 @@ export function toMarkdown(payload: Payload, instruction: string | null = LLM_IN
     }
 
     if (repo.truncated) {
-      lines.push(`_${truncationMessage(repo.commitCount)}_`);
+      lines.push(`_${truncationMessage(repo.commitCount + (repo.excludedCount ?? 0))}_`);
       lines.push("");
     }
 
@@ -198,6 +214,9 @@ async function main() {
         short: "d",
       },
       bodies: {
+        type: "boolean",
+      },
+      "strip-trailers": {
         type: "boolean",
       },
       json: {
@@ -252,6 +271,9 @@ async function main() {
     includeBodies: values.bodies ?? false,
   });
 
+  // Markdown drops the trailer block by default, and JSON keeps the full body.
+  const stripTrailers = values["strip-trailers"] ?? !values.json;
+
   const results: RepoResult[] = collected.map((repo) => {
     if ("error" in repo) {
       return {
@@ -263,12 +285,15 @@ async function main() {
       };
     }
 
+    const commits = stripTrailers ? repo.commits.map(withoutTrailers) : repo.commits;
+
     return {
       name: repo.name,
       path: repo.path,
-      commitCount: repo.commits.length,
-      commits: run.redactEmails ? repo.commits.map(redactCommit) : repo.commits,
+      commitCount: commits.length,
+      commits: run.redactEmails ? commits.map(redactCommit) : commits,
       filters: run.redactEmails ? redactFilters(repo.filters) : repo.filters,
+      ...(repo.excludedCount ? { excludedCount: repo.excludedCount } : {}),
       ...(repo.warnings.length ? { warnings: repo.warnings } : {}),
       ...(repo.remoteUrl !== undefined ? { remoteUrl: repo.remoteUrl } : {}),
       ...(repo.truncated ? { truncated: repo.truncated } : {}),

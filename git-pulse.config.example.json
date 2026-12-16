@@ -2,6 +2,8 @@
   "allBranches": true,
   "defaultAuthor": ["John Doe <john.doe@example.com>"],
   "defaultDays": 7,
+  "excludeAuthors": ["\\[bot\\]"],
+  "excludeSubjects": ["^Bump ", "^v\\d+\\.\\d+\\.\\d+$"],
   "includeMergeCommits": false,
   "redactEmails": false,
   "repositories": [

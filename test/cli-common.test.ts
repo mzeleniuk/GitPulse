@@ -629,6 +629,7 @@ describe("collectRepoCommits", () => {
 describe("setExitCodeForFailures", () => {
   const entry: RepoCommits = {
     commits: [],
+    excludedCount: 0,
     filters: { allBranches: true, includeMergeCommits: false },
     name: "ok",
     path: "/srv/ok",

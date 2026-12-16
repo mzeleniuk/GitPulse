@@ -3,6 +3,7 @@ import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 import {
   assertRangeOrder,
   errorMessage,
+  excludeCommits,
   fetchRepo,
   getRemoteUrl,
   getRepoRoot,
@@ -12,6 +13,7 @@ import {
   readCommits,
   resolveCliAuthor,
   resolveCliToggle,
+  resolveExclusions,
   resolveFilters,
   resolveRedactEmails,
   resolveRequestedRepoSet,
@@ -186,7 +188,7 @@ export async function collectRepoCommits(
       const filters = resolveRepoOptions(repo, run);
       const remoteUrl = await getRemoteUrl(repoRoot);
 
-      const { commits, truncated } = await readCommits({
+      const read = await readCommits({
         repoPath: repoRoot,
         since: run.since,
         until: run.until,
@@ -197,8 +199,11 @@ export async function collectRepoCommits(
         ...(filters.author !== undefined ? { author: filters.author } : {}),
       });
 
+      const { truncated } = read;
+      const { commits, excludedCount } = excludeCommits(read.commits, resolveExclusions({ config: run.config, repo }));
+
       if (truncated) {
-        console.error(`[${repo.name}] ${truncationMessage(commits.length)}`);
+        console.error(`[${repo.name}] ${truncationMessage(read.commits.length)}`);
       }
 
       const commitUrl = commitUrlBuilder(remoteUrl, repo.webUrlTemplate);
@@ -207,6 +212,7 @@ export async function collectRepoCommits(
         name: repo.name,
         path: repoRoot,
         commits: commitUrl ? commits.map((entry) => ({ ...entry, url: commitUrl(entry.hash) })) : commits,
+        excludedCount,
         filters,
         truncated,
         warnings,
