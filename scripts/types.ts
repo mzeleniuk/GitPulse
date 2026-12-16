@@ -76,6 +76,8 @@ export type Filters = {
   includeMergeCommits: boolean;
 };
 
+export type GroupBy = "author" | "day" | "repo";
+
 export type ModelAttributionStat = {
   count: number;
   model: string;

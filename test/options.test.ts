@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseMaxCommits, resolveCliToggle, resolveFilters, truncationMessage } from "../scripts/git-activity.ts";
+import {
+  parseGroupBy,
+  parseMaxCommits,
+  resolveCliToggle,
+  resolveFilters,
+  truncationMessage,
+} from "../scripts/git-activity.ts";
 import type { Config, Repo } from "../scripts/types.ts";
 
 const NO_CLI = {
@@ -200,4 +206,17 @@ test("every combination of CLI, repository and global values resolves in order",
       }
     }
   }
+});
+
+test("--group-by defaults to repo and accepts repo, day and author", () => {
+  assert.equal(parseGroupBy(undefined), "repo");
+  assert.equal(parseGroupBy("repo"), "repo");
+  assert.equal(parseGroupBy("day"), "day");
+  assert.equal(parseGroupBy("author"), "author");
+});
+
+test("--group-by rejects any other value", () => {
+  assert.throws(() => parseGroupBy("week"), /Invalid --group-by value: week\. Use repo, day, author\./);
+  assert.throws(() => parseGroupBy(""), /Invalid --group-by value/);
+  assert.throws(() => parseGroupBy("Day"), /Invalid --group-by value: Day/);
 });

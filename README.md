@@ -197,6 +197,8 @@ Branches: local and remote branches
 
 ## my-frontend-app
 
+3 commits, 1 author, 2026-05-21 to 2026-05-26
+
 ```
 - 2026-05-21 e4d9903 Add login form — John Doe
 - 2026-05-22 495b9d0 Fix header overflow on small screens — John Doe
@@ -219,6 +221,7 @@ Branches: local and remote branches
 | `--bodies`                                | Include full commit bodies.                                                                                          |
 | `--strip-trailers`, `--no-strip-trailers` | Drop the trailer block from the bodies, or keep it. On for Markdown and off for JSON by default. See strip trailers. |
 | `--stats`                                 | Add diff statistics to each commit, each repository and the totals. See diff statistics.                             |
+| `--group-by <name>`                       | Group the Markdown by `repo` (default), `day` or `author`. See group the output.                                     |
 | `--fetch`                                 | Run `git fetch --all --prune` before reading the log. See fetch and commit limit.                                    |
 | `--max <number>`                          | Maximum commits per repository. Defaults to `500`. See fetch and commit limit.                                       |
 | `--concurrency <number>`                  | Repositories to read at the same time. Defaults to `concurrency`, then `4`. See fetch and commit limit.              |
@@ -271,6 +274,28 @@ A custom text replaces the summary request only. GitPulse adds the sentence `The
   "repositories": ["~/code/my-frontend-app"]
 }
 ```
+
+### Group the output
+
+`--group-by <name>` sets how the Markdown groups the commits. The default is `repo`.
+
+| Value    | Sections                                                                                                                               |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `repo`   | One section per repository, in config order. Each line has the date, the hash, the subject and the author.                             |
+| `day`    | One section per local date, oldest first, with the commits of every repository. Each line starts with the repository name in brackets. |
+| `author` | One section per author name, the author with the most commits first and ties by name. Each line has the date and the repository name.  |
+
+Each section starts with a one line summary under its heading:
+
+- A repository section has `12 commits, 3 authors, 2026-05-20 to 2026-05-27`.
+- A day section has `5 commits, 2 authors, 3 repositories`.
+- An author section has `7 commits, 2 repositories, 2026-05-20 to 2026-05-27`.
+
+A day section uses the local date of the commit time. The repository sections show the date in the offset that the commit recorded.
+
+An error, a warning, a filter that differs from the global one, an excluded commit count and a truncation note belong to one repository, so a `day` or `author` report lists them under a `## Notes` heading, prefixed with the repository name. The author name in an `author` heading is inside inline code, because it comes from commit history. The `Diff:` line of a `day` or `author` section is the sum of the commits in it. The header totals and the commit text stay the same.
+
+`--group-by` changes the Markdown only. The JSON always lists the commits by repository. An unknown value fails with exit code 1.
 
 ### Diff statistics
 

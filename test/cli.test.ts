@@ -409,6 +409,69 @@ describe("CLI against temporary repositories", () => {
       assert.ok(injected > open && injected < close);
     });
 
+    test("--group-by day prints one section per local date with commits from every repository", () => {
+      const result = runCli("weekly-git-activity.ts", ["--config", pairConfig, ...RANGE, "--group-by", "day"]);
+
+      assert.equal(result.status, 0, result.stderr);
+
+      const days = ["10", "11", "12", "13", "14"].map((day) =>
+        formatLocalDate(new Date(`2026-05-${day}T10:00:00+00:00`)),
+      );
+      const headings = result.stdout.split("\n").filter((line) => line.startsWith("## "));
+
+      assert.deepEqual(
+        headings,
+        days.map((day) => `## ${day}`),
+      );
+      assert.match(result.stdout, /^- \[alpha\] .* Add parser — Ann$/m);
+      assert.ok(result.stdout.includes("[alpha] ") && result.stdout.includes("[beta] "));
+      assert.ok(result.stdout.includes("1 commit, 1 author, 1 repository"));
+    });
+
+    test("--group-by author prints one section per author, most commits first", () => {
+      const result = runCli("weekly-git-activity.ts", ["--config", pairConfig, ...RANGE, "--group-by", "author"]);
+
+      assert.equal(result.status, 0, result.stderr);
+
+      const headings = result.stdout.split("\n").filter((line) => line.startsWith("## "));
+
+      assert.deepEqual(headings, ["## ` Ann `", "## ` Bob `"]);
+      assert.ok(result.stdout.includes("3 commits, 2 repositories, "));
+      assert.ok(result.stdout.includes("2 commits, 2 repositories, "));
+    });
+
+    test("--group-by does not change the JSON", () => {
+      const plain = runCli("weekly-git-activity.ts", ["--config", pairConfig, ...RANGE, "--json"]);
+      const grouped = runCli("weekly-git-activity.ts", [
+        "--config",
+        pairConfig,
+        ...RANGE,
+        "--json",
+        "--group-by",
+        "day",
+      ]);
+
+      assert.equal(grouped.status, 0, grouped.stderr);
+
+      const strip = (output: string) => ({ ...(JSON.parse(output) as Payload), generatedAt: "" });
+
+      assert.deepEqual(strip(grouped.stdout), strip(plain.stdout));
+    });
+
+    test("--group-by with an unknown value fails with exit code 1", () => {
+      const result = runCli("weekly-git-activity.ts", ["--config", validConfig, ...RANGE, "--group-by", "week"]);
+
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /Invalid --group-by value: week\. Use repo, day, author\./);
+    });
+
+    test("--group-by day keeps a failed repository under Notes and exits with code 2", () => {
+      const result = runCli("weekly-git-activity.ts", ["--config", mixedConfig, ...RANGE, "--group-by", "day"]);
+
+      assert.equal(result.status, 2);
+      assert.ok(result.stdout.includes("## Notes\n\n- ghost: Error: "));
+    });
+
     test("--json gives each commit a url and keeps credentials out of it", () => {
       const result = runCli("weekly-git-activity.ts", ["--config", validConfig, ...RANGE, "--json"]);
 

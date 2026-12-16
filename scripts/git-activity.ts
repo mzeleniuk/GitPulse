@@ -12,6 +12,7 @@ import type {
   Config,
   DiffStats,
   Filters,
+  GroupBy,
   Period,
   Repo,
   RepoInput,
@@ -229,6 +230,20 @@ export function parseConcurrency(value: string | undefined, defaultValue: number
   }
 
   return concurrency;
+}
+
+export const GROUP_BY_VALUES: readonly GroupBy[] = ["repo", "day", "author"];
+
+export function parseGroupBy(value: string | undefined): GroupBy {
+  if (value === undefined) return "repo";
+
+  const groupBy = GROUP_BY_VALUES.find((candidate) => candidate === value);
+
+  if (groupBy === undefined) {
+    throw new Error(`Invalid --group-by value: ${value}. Use ${GROUP_BY_VALUES.join(", ")}.`);
+  }
+
+  return groupBy;
 }
 
 export function truncationMessage(shown: number): string {

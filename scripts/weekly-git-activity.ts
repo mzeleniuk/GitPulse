@@ -9,8 +9,10 @@ import {
   fenceCodeBlock,
   filterRepos,
   formatDiffStats,
+  formatLocalDate,
   formatLocalDateTime,
   LLM_INSTRUCTION,
+  parseGroupBy,
   redactCommit,
   redactFilters,
   resolveConfigPath,
@@ -20,7 +22,7 @@ import {
   withoutTrailers,
 } from "./git-activity.ts";
 import { deliverReport, resolveOutputPath } from "./report-output.ts";
-import type { Filters, Payload, RepoResult } from "./types.ts";
+import type { Commit, Filters, GroupBy, Payload, RepoResult } from "./types.ts";
 
 function showHelp() {
   console.log(`
@@ -57,6 +59,11 @@ Options:
       --stats                  Add diff statistics: files changed, insertions and
                                deletions per commit, per repository and in total.
                                A merge commit has none. Adds one diff read per commit
+      --group-by <name>        How the Markdown groups commits: repo (default), day
+                               or author. A day section covers one local date and
+                               tags each commit with its repository. An author
+                               section lists the commits of one author. The JSON
+                               always lists commits by repository
       --fetch                  Run git fetch --all --prune before reading logs
       --max <number>           Maximum commits per repository. Keeps the most recent
                                commits and warns when older ones are cut.
@@ -99,6 +106,7 @@ Examples:
   npm run weekly -- --repos my-frontend-app,my-backend-api
   npm run weekly -- --days 7 --fetch
   npm run weekly -- --days 7 --stats
+  npm run weekly -- --days 7 --group-by day
   npm run weekly -- --days 7 --output "reports/{date}.md"
   npm run weekly -- --days 7 --no-prompt --copy
   npm run weekly -- --days 7 --prompt-file my-prompt.txt
@@ -122,8 +130,223 @@ function sameFilters(a: Filters, b: Filters): boolean {
   return a.allBranches === b.allBranches && a.includeMergeCommits === b.includeMergeCommits && a.author === b.author;
 }
 
+type LineLayout = { author: boolean; date?: string; repo?: string };
+type TaggedCommit = { commit: Commit; repo: string };
+
+function pluralize(count: number, singular: string, plural = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
+// "2026-05-20 to 2026-05-27", or one date when the range has a single day.
+function describeDays(days: string[]): string {
+  const sorted = [...days].sort();
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
+
+  return first === last || first === undefined || last === undefined ? (first ?? "") : `${first} to ${last}`;
+}
+
+// The day a commit belongs to in a day section, in local time.
+function localDay(commit: Commit): string {
+  return formatLocalDate(new Date(commit.date));
+}
+
+// Author names come from commit history, so a name stays inside inline code.
+function inlineCode(text: string): string {
+  const longestRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const ticks = "`".repeat(longestRun + 1);
+
+  return `${ticks} ${text} ${ticks}`;
+}
+
+function commitLines(commit: Commit, layout: LineLayout): string[] {
+  const hash = commit.url ? `[${commit.shortHash}](${commit.url})` : commit.shortHash;
+  const diff = commit.filesChanged !== undefined ? ` (${formatDiffStats(commitsDiffStats([commit]))})` : "";
+  const head = [layout.date, layout.repo !== undefined ? `[${layout.repo}]` : undefined, hash, commit.subject]
+    .filter((part) => part !== undefined)
+    .join(" ");
+  const lines = [`- ${head}${layout.author ? ` — ${commit.authorName}` : ""}${diff}`];
+
+  if (commit.body) {
+    const bodyLines = commit.body
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+
+    for (const bodyLine of bodyLines) {
+      lines.push(`  - ${bodyLine}`);
+    }
+  }
+
+  return lines;
+}
+
+function repoNotes(repo: Exclude<RepoResult, { error: string }>, filters: Filters): string[] {
+  const notes = (repo.warnings ?? []).map((warning) => `Warning: ${warning}`);
+
+  if (repo.filters && !sameFilters(repo.filters, filters)) {
+    notes.push(`Filters: ${describeFilters(repo.filters)}`);
+  }
+
+  if (repo.excludedCount) {
+    notes.push(`_${excludedMessage(repo.excludedCount)}._`);
+  }
+
+  return notes;
+}
+
+function sectionLines(options: {
+  commits: TaggedCommit[];
+  heading: string;
+  layout: (tagged: TaggedCommit) => LineLayout;
+  summary: string[];
+}): string[] {
+  const { commits, heading, layout, summary } = options;
+  const lines = [`## ${heading}`, "", summary.join(", "), ""];
+
+  if (commits.some(({ commit }) => commit.filesChanged !== undefined)) {
+    lines.push(`Diff: ${formatDiffStats(commitsDiffStats(commits.map(({ commit }) => commit)))}`, "");
+  }
+
+  lines.push(...fenceCodeBlock(commits.flatMap((tagged) => commitLines(tagged.commit, layout(tagged)))), "");
+  return lines;
+}
+
+function repoSections(payload: Payload): string[] {
+  const lines: string[] = [];
+
+  for (const repo of payload.repositories) {
+    lines.push(`## ${repo.name}`, "");
+
+    if ("error" in repo) {
+      lines.push(`Error: ${repo.error}`, "");
+      continue;
+    }
+
+    for (const note of repoNotes(repo, payload.filters)) {
+      lines.push(note, "");
+    }
+
+    if (repo.commitCount === 0) {
+      lines.push("_No commits found._", "");
+      continue;
+    }
+
+    if (repo.truncated) {
+      lines.push(`_${truncationMessage(repo.commitCount + (repo.excludedCount ?? 0))}_`, "");
+    }
+
+    lines.push(
+      [
+        pluralize(repo.commitCount, "commit"),
+        pluralize(new Set(repo.commits.map((commit) => commit.authorName)).size, "author"),
+        describeDays(repo.commits.map((commit) => commit.date.slice(0, 10))),
+      ].join(", "),
+      "",
+    );
+
+    if (repo.stats) {
+      lines.push(`Diff: ${formatDiffStats(repo.stats)}`, "");
+    }
+
+    const layout = (commit: Commit): LineLayout => ({ author: true, date: commit.date.slice(0, 10) });
+    lines.push(...fenceCodeBlock(repo.commits.flatMap((commit) => commitLines(commit, layout(commit)))), "");
+  }
+
+  return lines;
+}
+
+// Day and author sections mix the commits of every repository. What belongs to
+// a single repository, such as an error or a warning, goes under "Notes".
+function groupedSections(payload: Payload, groupBy: "author" | "day"): string[] {
+  const lines: string[] = [];
+  const notes: string[] = [];
+  const tagged: TaggedCommit[] = [];
+
+  for (const repo of payload.repositories) {
+    if ("error" in repo) {
+      notes.push(`- ${repo.name}: Error: ${repo.error}`);
+      continue;
+    }
+
+    for (const note of repoNotes(repo, payload.filters)) {
+      notes.push(`- ${repo.name}: ${note}`);
+    }
+
+    if (repo.truncated && repo.commitCount > 0) {
+      notes.push(`- ${repo.name}: _${truncationMessage(repo.commitCount + (repo.excludedCount ?? 0))}_`);
+    }
+
+    tagged.push(...repo.commits.map((commit) => ({ commit, repo: repo.name })));
+  }
+
+  if (notes.length > 0) {
+    lines.push("## Notes", "", ...notes, "");
+  }
+
+  if (tagged.length === 0) {
+    lines.push("_No commits found._", "");
+    return lines;
+  }
+
+  // The sort is stable, so commits with the same time keep the config order.
+  tagged.sort((a, b) => new Date(a.commit.date).getTime() - new Date(b.commit.date).getTime());
+
+  const groups = new Map<string, TaggedCommit[]>();
+
+  for (const entry of tagged) {
+    const key = groupBy === "day" ? localDay(entry.commit) : entry.commit.authorName;
+    groups.set(key, [...(groups.get(key) ?? []), entry]);
+  }
+
+  const keys = [...groups.keys()];
+
+  if (groupBy === "author") {
+    keys.sort((a, b) => (groups.get(b)?.length ?? 0) - (groups.get(a)?.length ?? 0) || (a < b ? -1 : a > b ? 1 : 0));
+  }
+
+  for (const key of keys) {
+    const commits = groups.get(key) ?? [];
+    const repos = pluralize(new Set(commits.map((entry) => entry.repo)).size, "repository", "repositories");
+
+    if (groupBy === "day") {
+      lines.push(
+        ...sectionLines({
+          commits,
+          heading: key,
+          layout: ({ repo }) => ({ author: true, repo }),
+          summary: [
+            pluralize(commits.length, "commit"),
+            pluralize(new Set(commits.map(({ commit }) => commit.authorName)).size, "author"),
+            repos,
+          ],
+        }),
+      );
+    } else {
+      lines.push(
+        ...sectionLines({
+          commits,
+          heading: inlineCode(key),
+          layout: ({ commit, repo }) => ({ author: false, date: localDay(commit), repo }),
+          summary: [
+            pluralize(commits.length, "commit"),
+            repos,
+            describeDays(commits.map(({ commit }) => localDay(commit))),
+          ],
+        }),
+      );
+    }
+  }
+
+  return lines;
+}
+
 // The instruction goes above the report. Pass null to leave it out.
-export function toMarkdown(payload: Payload, instruction: string | null = LLM_INSTRUCTION): string {
+export function toMarkdown(
+  payload: Payload,
+  instruction: string | null = LLM_INSTRUCTION,
+  groupBy: GroupBy = "repo",
+): string {
   const lines: string[] = [];
 
   lines.push(`# Git activity`);
@@ -155,70 +378,7 @@ export function toMarkdown(payload: Payload, instruction: string | null = LLM_IN
   lines.push(`Branches: ${payload.filters.allBranches ? "local and remote branches" : "current branch only"}`);
   lines.push("");
 
-  for (const repo of payload.repositories) {
-    lines.push(`## ${repo.name}`);
-    lines.push("");
-
-    if ("error" in repo) {
-      lines.push(`Error: ${repo.error}`);
-      lines.push("");
-      continue;
-    }
-
-    for (const warning of repo.warnings ?? []) {
-      lines.push(`Warning: ${warning}`);
-      lines.push("");
-    }
-
-    if (repo.filters && !sameFilters(repo.filters, payload.filters)) {
-      lines.push(`Filters: ${describeFilters(repo.filters)}`);
-      lines.push("");
-    }
-
-    if (repo.excludedCount) {
-      lines.push(`_${excludedMessage(repo.excludedCount)}._`);
-      lines.push("");
-    }
-
-    if (repo.commitCount === 0) {
-      lines.push("_No commits found._");
-      lines.push("");
-      continue;
-    }
-
-    if (repo.truncated) {
-      lines.push(`_${truncationMessage(repo.commitCount + (repo.excludedCount ?? 0))}_`);
-      lines.push("");
-    }
-
-    if (repo.stats) {
-      lines.push(`Diff: ${formatDiffStats(repo.stats)}`);
-      lines.push("");
-    }
-
-    const commitLines: string[] = [];
-
-    for (const commit of repo.commits) {
-      const date = commit.date.slice(0, 10);
-      const hash = commit.url ? `[${commit.shortHash}](${commit.url})` : commit.shortHash;
-      const diff = commit.filesChanged !== undefined ? ` (${formatDiffStats(commitsDiffStats([commit]))})` : "";
-      commitLines.push(`- ${date} ${hash} ${commit.subject} — ${commit.authorName}${diff}`);
-
-      if (commit.body) {
-        const bodyLines = commit.body
-          .split("\n")
-          .map((line) => line.trim())
-          .filter(Boolean);
-
-        for (const bodyLine of bodyLines) {
-          commitLines.push(`  - ${bodyLine}`);
-        }
-      }
-    }
-
-    lines.push(...fenceCodeBlock(commitLines));
-    lines.push("");
-  }
+  lines.push(...(groupBy === "repo" ? repoSections(payload) : groupedSections(payload, groupBy)));
 
   return lines.join("\n").trimEnd();
 }
@@ -237,6 +397,9 @@ async function main() {
       },
       stats: {
         type: "boolean",
+      },
+      "group-by": {
+        type: "string",
       },
       "strip-trailers": {
         type: "boolean",
@@ -273,6 +436,7 @@ async function main() {
     promptFile: values["prompt-file"],
   });
 
+  const groupBy = parseGroupBy(values["group-by"]);
   const outputPath = values.output !== undefined ? resolveOutputPath(values.output, new Date()) : undefined;
 
   const run = resolveRunOptions(values, config, {
@@ -346,7 +510,7 @@ async function main() {
     repositories: results,
   };
 
-  const report = values.json ? JSON.stringify(payload, null, 2) : toMarkdown(payload, instruction);
+  const report = values.json ? JSON.stringify(payload, null, 2) : toMarkdown(payload, instruction, groupBy);
 
   await deliverReport(report, {
     copy: values.copy ?? false,
