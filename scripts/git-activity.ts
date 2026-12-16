@@ -6,7 +6,18 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 import { sanitizeRemoteUrl } from "./remote-url.ts";
-import type { CliFilters, Commit, Config, Filters, Period, Repo, RepoInput, ScanInput, WeekStart } from "./types.ts";
+import type {
+  CliFilters,
+  Commit,
+  Config,
+  DiffStats,
+  Filters,
+  Period,
+  Repo,
+  RepoInput,
+  ScanInput,
+  WeekStart,
+} from "./types.ts";
 
 const execFile = promisify(execFileCallback);
 
@@ -531,35 +542,93 @@ export async function getRemoteUrl(repoPath: string): Promise<string | undefined
   return url ? sanitizeRemoteUrl(url) : undefined;
 }
 
-export function parseGitLog(output: string, includeBodies: boolean): Commit[] {
+export const STATS_SEP = "\x1d";
+
+// Parses git log --numstat lines, "<added>\t<deleted>\t<path>". A binary file
+// has "-" for both counts. It counts as a file with zero lines.
+export function parseNumstat(text: string): DiffStats {
+  const stats: DiffStats = { deletions: 0, filesChanged: 0, insertions: 0 };
+
+  for (const line of text.split("\n")) {
+    const match = /^(\d+|-)\t(\d+|-)\t\S/.exec(line);
+    if (!match) continue;
+
+    stats.filesChanged += 1;
+    stats.insertions += match[1] === "-" ? 0 : Number(match[1]);
+    stats.deletions += match[2] === "-" ? 0 : Number(match[2]);
+  }
+
+  return stats;
+}
+
+export function sumDiffStats(items: readonly DiffStats[]): DiffStats {
+  return items.reduce<DiffStats>(
+    (sum, item) => ({
+      deletions: sum.deletions + item.deletions,
+      filesChanged: sum.filesChanged + item.filesChanged,
+      insertions: sum.insertions + item.insertions,
+    }),
+    { deletions: 0, filesChanged: 0, insertions: 0 },
+  );
+}
+
+// The totals of the commits that carry diff statistics. A file that several
+// commits change counts once per commit.
+export function commitsDiffStats(commits: readonly Commit[]): DiffStats {
+  return sumDiffStats(
+    commits.map((commit) => ({
+      deletions: commit.deletions ?? 0,
+      filesChanged: commit.filesChanged ?? 0,
+      insertions: commit.insertions ?? 0,
+    })),
+  );
+}
+
+// "+120 -30, 4 files"
+export function formatDiffStats(stats: DiffStats): string {
+  return `+${stats.insertions} -${stats.deletions}, ${stats.filesChanged} ${stats.filesChanged === 1 ? "file" : "files"}`;
+}
+
+function parseRecord(record: string, includeBodies: boolean): Commit {
+  const parts = record.split(FIELD_SEP);
+  const [hash = "", shortHash = "", authorName = "", authorEmail = "", date = "", subject = "", ...bodyParts] = parts;
+
+  const commit: Commit = {
+    hash,
+    shortHash,
+    authorName,
+    authorEmail,
+    date,
+    subject,
+  };
+
+  if (includeBodies) {
+    const body = bodyParts.join(FIELD_SEP).trim();
+
+    if (body) {
+      commit.body = body;
+    }
+  }
+
+  return commit;
+}
+
+// With includeStats, each record starts with RECORD_SEP and its fields end at
+// STATS_SEP. Git prints the --numstat lines after that, before the next record.
+// Without it, each record ends with RECORD_SEP.
+export function parseGitLog(output: string, includeBodies: boolean, includeStats = false): Commit[] {
   return output
     .split(RECORD_SEP)
     .map((record) => record.trim())
     .filter(Boolean)
     .map((record) => {
-      const parts = record.split(FIELD_SEP);
+      if (!includeStats) return parseRecord(record, includeBodies);
 
-      const [hash = "", shortHash = "", authorName = "", authorEmail = "", date = "", subject = "", ...bodyParts] =
-        parts;
+      const split = record.indexOf(STATS_SEP);
+      const commit = parseRecord(split === -1 ? record : record.slice(0, split), includeBodies);
+      const stats = parseNumstat(split === -1 ? "" : record.slice(split + 1));
 
-      const commit: Commit = {
-        hash,
-        shortHash,
-        authorName,
-        authorEmail,
-        date,
-        subject,
-      };
-
-      if (includeBodies) {
-        const body = bodyParts.join(FIELD_SEP).trim();
-
-        if (body) {
-          commit.body = body;
-        }
-      }
-
-      return commit;
+      return { ...commit, ...stats };
     })
     .filter((commit) => commit.hash);
 }
@@ -572,13 +641,15 @@ export async function readCommits(options: {
   includeMergeCommits: boolean;
   allBranches: boolean;
   includeBodies: boolean;
+  includeStats?: boolean;
   maxCommits: number;
 }): Promise<{ commits: Commit[]; truncated: boolean }> {
   const fields = options.includeBodies
     ? ["%H", "%h", "%an", "%ae", "%cI", "%s", "%b"]
     : ["%H", "%h", "%an", "%ae", "%cI", "%s"];
 
-  const prettyFormat = `format:${fields.join("%x1f")}%x1e`;
+  const includeStats = options.includeStats ?? false;
+  const prettyFormat = includeStats ? `format:%x1e${fields.join("%x1f")}%x1d` : `format:${fields.join("%x1f")}%x1e`;
 
   const args = [
     "log",
@@ -589,6 +660,11 @@ export async function readCommits(options: {
     `--pretty=${prettyFormat}`,
     "--reverse",
   ];
+
+  // Git prints no diff for a merge commit, so a merge has zero changed files.
+  if (includeStats) {
+    args.push("--numstat");
+  }
 
   if (!options.includeMergeCommits) {
     args.push("--no-merges");
@@ -603,7 +679,7 @@ export async function readCommits(options: {
   }
 
   const output = await git(options.repoPath, args);
-  const commits = parseGitLog(output, options.includeBodies);
+  const commits = parseGitLog(output, options.includeBodies, includeStats);
 
   if (commits.length <= options.maxCommits) {
     return { commits, truncated: false };

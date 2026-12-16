@@ -218,6 +218,7 @@ Branches: local and remote branches
 | `--all-branches`, `--no-all-branches`     | Read local and remote branches, or only the current branch. `--current-branch` is an alias for `--no-all-branches`.  |
 | `--bodies`                                | Include full commit bodies.                                                                                          |
 | `--strip-trailers`, `--no-strip-trailers` | Drop the trailer block from the bodies, or keep it. On for Markdown and off for JSON by default. See strip trailers. |
+| `--stats`                                 | Add diff statistics to each commit, each repository and the totals. See diff statistics.                             |
 | `--fetch`                                 | Run `git fetch --all --prune` before reading the log. See fetch and commit limit.                                    |
 | `--max <number>`                          | Maximum commits per repository. Defaults to `500`. See fetch and commit limit.                                       |
 | `--concurrency <number>`                  | Repositories to read at the same time. Defaults to `concurrency`, then `4`. See fetch and commit limit.              |
@@ -270,6 +271,17 @@ A custom text replaces the summary request only. GitPulse adds the sentence `The
   "repositories": ["~/code/my-frontend-app"]
 }
 ```
+
+### Diff statistics
+
+`--stats` adds the size of each commit. GitPulse reads it from `git log --numstat`, which adds one diff read per commit, so a long range is slower.
+
+- Each commit in the JSON gets `filesChanged`, `insertions` and `deletions`. Each repository gets `stats` with the same three fields, and the top-level `totals` gets `stats` too. The fields are absent without `--stats`.
+- The Markdown appends the counts to each commit line, as in `(+120 -30, 4 files)`. It prints a `Diff:` line with the totals under each repository heading and in the report header.
+- A binary file counts as a changed file with zero lines.
+- A merge commit has zero files, because `git log` prints no diff for a merge.
+- A repository total is the sum of its commits. A file that several commits change counts once for each commit, and a line that is edited twice counts twice. For a history where no commit touches the same lines, the total equals `git diff --shortstat` over the range.
+- The totals do not include commits left out by `excludeAuthors` and `excludeSubjects`.
 
 ### Commit links
 

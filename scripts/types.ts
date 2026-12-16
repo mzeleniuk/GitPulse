@@ -40,7 +40,10 @@ export type Commit = {
   authorName: string;
   body?: string;
   date: string;
+  deletions?: number;
+  filesChanged?: number;
   hash: string;
+  insertions?: number;
   shortHash: string;
   subject: string;
   url?: string;
@@ -61,6 +64,12 @@ export type Config = {
   weekStartsOn?: WeekStart;
 };
 
+export type DiffStats = {
+  deletions: number;
+  filesChanged: number;
+  insertions: number;
+};
+
 export type Filters = {
   allBranches: boolean;
   author?: string;
@@ -78,7 +87,7 @@ export type Payload = {
   generatedAt: string;
   range: { days?: number; since: string; until: string };
   repositories: RepoResult[];
-  totals: { commits: number; repositories: number };
+  totals: { commits: number; repositories: number; stats?: DiffStats };
 };
 
 export type Period = "last-month" | "last-week" | "this-month" | "this-week" | "today" | "yesterday";
@@ -148,6 +157,7 @@ export type RepoResult =
       name: string;
       path: string;
       remoteUrl?: string;
+      stats?: DiffStats;
       truncated?: boolean;
       warnings?: string[];
     };

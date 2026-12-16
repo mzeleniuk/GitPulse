@@ -3,16 +3,19 @@ import { parseArgs } from "node:util";
 import { collectRepoCommits, commonOptions, resolveRunOptions, runCli, setExitCodeForFailures } from "./cli-common.ts";
 import { loadConfig } from "./config.ts";
 import {
+  commitsDiffStats,
   DAY_MS,
   excludedMessage,
   fenceCodeBlock,
   filterRepos,
+  formatDiffStats,
   formatLocalDateTime,
   LLM_INSTRUCTION,
   redactCommit,
   redactFilters,
   resolveConfigPath,
   resolveInstruction,
+  sumDiffStats,
   truncationMessage,
   withoutTrailers,
 } from "./git-activity.ts";
@@ -51,6 +54,9 @@ Options:
                                Drop the trailer block (Co-Authored-By, Signed-off-by)
                                from the bodies. Defaults to on for Markdown and off
                                for JSON. Only affects --bodies
+      --stats                  Add diff statistics: files changed, insertions and
+                               deletions per commit, per repository and in total.
+                               A merge commit has none. Adds one diff read per commit
       --fetch                  Run git fetch --all --prune before reading logs
       --max <number>           Maximum commits per repository. Keeps the most recent
                                commits and warns when older ones are cut.
@@ -92,6 +98,7 @@ Examples:
   npm run weekly -- --since 2026-05-20 --until 2026-05-27
   npm run weekly -- --repos my-frontend-app,my-backend-api
   npm run weekly -- --days 7 --fetch
+  npm run weekly -- --days 7 --stats
   npm run weekly -- --days 7 --output "reports/{date}.md"
   npm run weekly -- --days 7 --no-prompt --copy
   npm run weekly -- --days 7 --prompt-file my-prompt.txt
@@ -135,6 +142,10 @@ export function toMarkdown(payload: Payload, instruction: string | null = LLM_IN
     `Range: ${formatLocalDateTime(new Date(payload.range.since))} → ${formatLocalDateTime(new Date(payload.range.until))} (local)`,
   );
   lines.push(`Total: ${payload.totals.commits} commits across ${payload.totals.repositories} repositories`);
+
+  if (payload.totals.stats) {
+    lines.push(`Diff: ${formatDiffStats(payload.totals.stats)}`);
+  }
 
   if (payload.filters.author) {
     lines.push(`Author filter: \`${payload.filters.author}\``);
@@ -180,12 +191,18 @@ export function toMarkdown(payload: Payload, instruction: string | null = LLM_IN
       lines.push("");
     }
 
+    if (repo.stats) {
+      lines.push(`Diff: ${formatDiffStats(repo.stats)}`);
+      lines.push("");
+    }
+
     const commitLines: string[] = [];
 
     for (const commit of repo.commits) {
       const date = commit.date.slice(0, 10);
       const hash = commit.url ? `[${commit.shortHash}](${commit.url})` : commit.shortHash;
-      commitLines.push(`- ${date} ${hash} ${commit.subject} — ${commit.authorName}`);
+      const diff = commit.filesChanged !== undefined ? ` (${formatDiffStats(commitsDiffStats([commit]))})` : "";
+      commitLines.push(`- ${date} ${hash} ${commit.subject} — ${commit.authorName}${diff}`);
 
       if (commit.body) {
         const bodyLines = commit.body
@@ -216,6 +233,9 @@ async function main() {
         short: "d",
       },
       bodies: {
+        type: "boolean",
+      },
+      stats: {
         type: "boolean",
       },
       "strip-trailers": {
@@ -269,8 +289,11 @@ async function main() {
     periodConflicts: [{ flag: "--days", value: values.days }],
   });
 
+  const includeStats = values.stats ?? false;
+
   const collected = await collectRepoCommits(await filterRepos(config, run.requestedRepoSet), run, {
     includeBodies: values.bodies ?? false,
+    includeStats,
   });
 
   // Markdown drops the trailer block by default, and JSON keeps the full body.
@@ -298,6 +321,7 @@ async function main() {
       ...(repo.excludedCount ? { excludedCount: repo.excludedCount } : {}),
       ...(repo.warnings.length ? { warnings: repo.warnings } : {}),
       ...(repo.remoteUrl !== undefined ? { remoteUrl: repo.remoteUrl } : {}),
+      ...(includeStats ? { stats: commitsDiffStats(commits) } : {}),
       ...(repo.truncated ? { truncated: repo.truncated } : {}),
     };
   });
@@ -313,6 +337,11 @@ async function main() {
     totals: {
       repositories: results.length,
       commits: results.reduce((sum, result) => sum + result.commitCount, 0),
+      ...(includeStats
+        ? {
+            stats: sumDiffStats(results.flatMap((result) => ("stats" in result && result.stats ? [result.stats] : []))),
+          }
+        : {}),
     },
     repositories: results,
   };

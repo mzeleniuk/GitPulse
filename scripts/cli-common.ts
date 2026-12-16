@@ -187,7 +187,11 @@ export async function mapWithConcurrency<T, R>(
   return results;
 }
 
-async function readRepo(repo: Repo, run: RunOptions, options: { includeBodies: boolean }): Promise<RepoCommits> {
+async function readRepo(
+  repo: Repo,
+  run: RunOptions,
+  options: { includeBodies: boolean; includeStats?: boolean },
+): Promise<RepoCommits> {
   try {
     const repoRoot = await getRepoRoot(repo.path);
     const warnings: string[] = [];
@@ -212,6 +216,7 @@ async function readRepo(repo: Repo, run: RunOptions, options: { includeBodies: b
       includeMergeCommits: filters.includeMergeCommits,
       allBranches: filters.allBranches,
       includeBodies: options.includeBodies,
+      includeStats: options.includeStats ?? false,
       maxCommits: run.maxCommits,
       ...(filters.author !== undefined ? { author: filters.author } : {}),
     });
@@ -251,7 +256,7 @@ async function readRepo(repo: Repo, run: RunOptions, options: { includeBodies: b
 export function collectRepoCommits(
   repos: Repo[],
   run: RunOptions,
-  options: { includeBodies: boolean },
+  options: { includeBodies: boolean; includeStats?: boolean },
 ): Promise<RepoCommits[]> {
   return mapWithConcurrency(repos, run.concurrency, (repo) => readRepo(repo, run, options));
 }

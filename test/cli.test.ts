@@ -373,6 +373,27 @@ describe("CLI against temporary repositories", () => {
       assert.match(result.stderr, /\[alpha\] Showing the 2 most recent commits/);
     });
 
+    test("--stats adds counts to each commit, each repository and the totals", () => {
+      const result = runCli("weekly-git-activity.ts", ["--config", validConfig, ...RANGE, "--stats", "--json"]);
+      assert.equal(result.status, 0, result.stderr);
+
+      const payload = JSON.parse(result.stdout) as Payload;
+      const repo = readRepo(payload, 0);
+
+      assert.ok(repo.commits.every((entry) => entry.filesChanged === 0 && entry.insertions === 0));
+      assert.deepEqual(repo.stats, { deletions: 0, filesChanged: 0, insertions: 0 });
+      assert.deepEqual(payload.totals.stats, { deletions: 0, filesChanged: 0, insertions: 0 });
+    });
+
+    test("the JSON has no statistics without --stats", () => {
+      const result = runCli("weekly-git-activity.ts", ["--config", validConfig, ...RANGE, "--json"]);
+      const payload = JSON.parse(result.stdout) as Payload;
+
+      assert.equal(readRepo(payload, 0).stats, undefined);
+      assert.equal(payload.totals.stats, undefined);
+      assert.equal(readRepo(payload, 0).commits[0]?.filesChanged, undefined);
+    });
+
     test("Markdown output keeps commit text inside a fenced block", () => {
       const result = runCli("weekly-git-activity.ts", ["--config", validConfig, ...RANGE]);
 
