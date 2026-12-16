@@ -83,6 +83,7 @@ test("loadConfig prints a warning to stderr for an unknown key", () => {
 test("validateConfig accepts every documented key", () => {
   const raw = {
     allBranches: false,
+    concurrency: 2,
     defaultAuthor: ["Ann <ann@example.com>", "Bob"],
     defaultDays: 14,
     includeMergeCommits: true,
@@ -114,6 +115,19 @@ test("validateConfig accepts the example config without warnings", () => {
   );
 
   assert.deepEqual(validateConfig(raw, CONFIG_PATH).warnings, []);
+});
+
+test("validateConfig rejects a concurrency that is not a whole number of 1 or more", () => {
+  for (const [concurrency, got] of [
+    [0, "0"],
+    [1.5, "1.5"],
+    ["4", `"4"`],
+  ] as const) {
+    assert.match(
+      failure({ concurrency, repositories: ["/srv/app"] }),
+      new RegExp(`concurrency must be a whole number of 1 or more, got ${got}`),
+    );
+  }
 });
 
 test("validateConfig rejects a root that is not an object", () => {

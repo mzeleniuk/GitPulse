@@ -638,6 +638,25 @@ describe("CLI against temporary repositories", () => {
       }
     });
 
+    test("--concurrency 0 and --concurrency abc fail with a clear message", () => {
+      for (const value of ["0", "abc"]) {
+        const result = runCli("weekly-git-activity.ts", ["--config", validConfig, "--concurrency", value]);
+
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, /Invalid --concurrency value/);
+      }
+    });
+
+    test("--concurrency does not change the report", () => {
+      const args = ["--config", validConfig, ...RANGE, "--json"];
+      const strip = (stdout: string) => ({ ...(JSON.parse(stdout) as Payload), generatedAt: "" });
+      const one = runCli("weekly-git-activity.ts", [...args, "--concurrency", "1"]);
+      const many = runCli("weekly-git-activity.ts", [...args, "--concurrency", "4"]);
+
+      assert.equal(one.status, 0, one.stderr);
+      assert.deepEqual(strip(many.stdout), strip(one.stdout));
+    });
+
     test("a since date after the until date fails", () => {
       const result = runCli("weekly-git-activity.ts", [
         "--config",
@@ -702,6 +721,7 @@ describe("CLI against temporary repositories", () => {
       assert.equal(result.status, 0, result.stderr);
       assert.match(result.stdout, /Usage:\n\s+npm run weekly/);
       assert.match(result.stdout, /--max <number>/);
+      assert.match(result.stdout, /--concurrency <number>/);
 
       for (const option of ["--output <path>", "--copy", "--no-prompt", "--prompt-file <path>"]) {
         assert.ok(result.stdout.includes(option), `the help text lacks ${option}`);
@@ -763,6 +783,13 @@ describe("CLI against temporary repositories", () => {
       assert.equal(result.status, 2, result.stderr);
       assert.ok(result.stdout.includes("=== alpha ==="));
       assert.ok(result.stdout.includes(`=== ghost ===\nError: Repository path does not exist: ${missing}`));
+    });
+
+    test("--concurrency 0 fails with a clear message", () => {
+      const result = runCli("claude-monthly.ts", ["--config", validConfig, "--concurrency", "0"]);
+
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /Invalid --concurrency value/);
     });
 
     test("--max 0 fails with a clear message", () => {

@@ -7,6 +7,7 @@ import {
   fetchRepo,
   getRemoteUrl,
   getRepoRoot,
+  parseConcurrency,
   parseDate,
   parseMaxCommits,
   resolvePeriod,
@@ -23,10 +24,14 @@ import { commitUrlBuilder } from "./remote-url.ts";
 import type { Config, Filters, Repo, RepoCommits, RunOptions } from "./types.ts";
 
 export const REPO_FAILURE_EXIT_CODE = 2;
+export const DEFAULT_CONCURRENCY = 4;
 
 // Options that both CLI scripts accept. Each script spreads this object into
 // its own parseArgs call, which must also set allowNegative.
 export const commonOptions = {
+  concurrency: {
+    type: "string",
+  },
   config: {
     type: "string",
     short: "c",
@@ -142,6 +147,7 @@ export function resolveRunOptions(
 
   return {
     cli,
+    concurrency: parseConcurrency(values.concurrency, config.concurrency ?? DEFAULT_CONCURRENCY),
     config,
     fetch: values.fetch === true,
     filters: resolveFilters({ cli, config }),
@@ -160,74 +166,94 @@ export function resolveRepoOptions(repo: Repo, run: RunOptions): Filters {
   return resolveFilters({ cli: run.cli, config: run.config, repo });
 }
 
-// Reads the commits of each repository in config order. A repository that
-// fails gets an error entry, so one bad path does not stop the others. Fetch
-// and truncation warnings also go to stderr.
-export async function collectRepoCommits(
+// Runs task for every item with at most limit calls in flight. The results
+// keep the order of the items, whatever order the calls finish in.
+export async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  task: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+
+  async function worker(): Promise<void> {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await task(items[index] as T);
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
+async function readRepo(repo: Repo, run: RunOptions, options: { includeBodies: boolean }): Promise<RepoCommits> {
+  try {
+    const repoRoot = await getRepoRoot(repo.path);
+    const warnings: string[] = [];
+
+    if (run.fetch) {
+      console.error(`[${repo.name}] Fetching...`);
+      const fetchWarning = await fetchRepo(repoRoot);
+
+      if (fetchWarning) {
+        warnings.push(fetchWarning);
+        console.error(`[${repo.name}] Warning: ${fetchWarning}`);
+      }
+    }
+
+    const filters = resolveRepoOptions(repo, run);
+    const remoteUrl = await getRemoteUrl(repoRoot);
+
+    const read = await readCommits({
+      repoPath: repoRoot,
+      since: run.since,
+      until: run.until,
+      includeMergeCommits: filters.includeMergeCommits,
+      allBranches: filters.allBranches,
+      includeBodies: options.includeBodies,
+      maxCommits: run.maxCommits,
+      ...(filters.author !== undefined ? { author: filters.author } : {}),
+    });
+
+    const { truncated } = read;
+    const { commits, excludedCount } = excludeCommits(read.commits, resolveExclusions({ config: run.config, repo }));
+
+    if (truncated) {
+      console.error(`[${repo.name}] ${truncationMessage(read.commits.length)}`);
+    }
+
+    const commitUrl = commitUrlBuilder(remoteUrl, repo.webUrlTemplate);
+
+    return {
+      name: repo.name,
+      path: repoRoot,
+      commits: commitUrl ? commits.map((entry) => ({ ...entry, url: commitUrl(entry.hash) })) : commits,
+      excludedCount,
+      filters,
+      truncated,
+      warnings,
+      ...(remoteUrl !== undefined ? { remoteUrl } : {}),
+    };
+  } catch (error) {
+    return {
+      name: repo.name,
+      path: repo.path,
+      error: errorMessage(error),
+    };
+  }
+}
+
+// Reads the commits of up to run.concurrency repositories at a time. The
+// results keep the config order. A repository that fails gets an error entry,
+// so one bad path does not stop the others. Fetch and truncation warnings also
+// go to stderr, each line prefixed with the repository name.
+export function collectRepoCommits(
   repos: Repo[],
   run: RunOptions,
   options: { includeBodies: boolean },
 ): Promise<RepoCommits[]> {
-  const results: RepoCommits[] = [];
-
-  for (const repo of repos) {
-    try {
-      const repoRoot = await getRepoRoot(repo.path);
-      const warnings: string[] = [];
-
-      if (run.fetch) {
-        console.error(`[${repo.name}] Fetching...`);
-        const fetchWarning = await fetchRepo(repoRoot);
-
-        if (fetchWarning) {
-          warnings.push(fetchWarning);
-          console.error(`[${repo.name}] Warning: ${fetchWarning}`);
-        }
-      }
-
-      const filters = resolveRepoOptions(repo, run);
-      const remoteUrl = await getRemoteUrl(repoRoot);
-
-      const read = await readCommits({
-        repoPath: repoRoot,
-        since: run.since,
-        until: run.until,
-        includeMergeCommits: filters.includeMergeCommits,
-        allBranches: filters.allBranches,
-        includeBodies: options.includeBodies,
-        maxCommits: run.maxCommits,
-        ...(filters.author !== undefined ? { author: filters.author } : {}),
-      });
-
-      const { truncated } = read;
-      const { commits, excludedCount } = excludeCommits(read.commits, resolveExclusions({ config: run.config, repo }));
-
-      if (truncated) {
-        console.error(`[${repo.name}] ${truncationMessage(read.commits.length)}`);
-      }
-
-      const commitUrl = commitUrlBuilder(remoteUrl, repo.webUrlTemplate);
-
-      results.push({
-        name: repo.name,
-        path: repoRoot,
-        commits: commitUrl ? commits.map((entry) => ({ ...entry, url: commitUrl(entry.hash) })) : commits,
-        excludedCount,
-        filters,
-        truncated,
-        warnings,
-        ...(remoteUrl !== undefined ? { remoteUrl } : {}),
-      });
-    } catch (error) {
-      results.push({
-        name: repo.name,
-        path: repo.path,
-        error: errorMessage(error),
-      });
-    }
-  }
-
-  return results;
+  return mapWithConcurrency(repos, run.concurrency, (repo) => readRepo(repo, run, options));
 }
 
 // Sets exit code 2 when any repository failed. The report is still printed.

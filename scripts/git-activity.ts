@@ -208,6 +208,18 @@ export function parseMaxCommits(value: string | undefined, defaultValue: number)
   return maxCommits;
 }
 
+export function parseConcurrency(value: string | undefined, defaultValue: number): number {
+  if (value === undefined) return defaultValue;
+
+  const concurrency = Number(value);
+
+  if (!/^\d+$/.test(value.trim()) || concurrency < 1) {
+    throw new Error(`Invalid --concurrency value: ${value}. Use a positive integer.`);
+  }
+
+  return concurrency;
+}
+
 export function truncationMessage(shown: number): string {
   return `Showing the ${shown} most recent commits. Raise --max to see more.`;
 }

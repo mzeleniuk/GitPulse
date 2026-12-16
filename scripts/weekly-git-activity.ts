@@ -55,6 +55,8 @@ Options:
       --max <number>           Maximum commits per repository. Keeps the most recent
                                commits and warns when older ones are cut.
                                Defaults to 500
+      --concurrency <number>   Repositories to read at the same time. Defaults to
+                               config concurrency, then 4. The output keeps config order
       --json                   Output JSON instead of Markdown
       --output <path>          Write the report to a file instead of stdout. Creates
                                missing directories and replaces an existing file.

@@ -9,6 +9,7 @@ type Report = { problems: string[]; warnings: string[] };
 const CONFIG_KEYS: readonly (keyof Config)[] = [
   "allBranches",
   "attribution",
+  "concurrency",
   "defaultAuthor",
   "defaultDays",
   "excludeAuthors",
@@ -443,11 +444,18 @@ function readConfig(raw: unknown, report: Report): Config | undefined {
   const excludeSubjects = readExcludeList(raw, "excludeSubjects", "", report);
   const includeMergeCommits = readBoolean(raw, "includeMergeCommits", "", report);
   const redactEmails = readBoolean(raw, "redactEmails", "", report);
-  const { defaultDays, prompt } = raw;
+  const { concurrency, defaultDays, prompt } = raw;
   const weekStartsOn = readWeekStart(raw.weekStartsOn, report);
 
   if (prompt !== undefined && !isNonEmptyString(prompt)) {
     report.problems.push(mustBe("prompt", "a non-empty string", prompt));
+  }
+
+  if (
+    concurrency !== undefined &&
+    (typeof concurrency !== "number" || !Number.isInteger(concurrency) || concurrency < 1)
+  ) {
+    report.problems.push(mustBe("concurrency", "a whole number of 1 or more", concurrency));
   }
 
   if (
@@ -472,6 +480,7 @@ function readConfig(raw: unknown, report: Report): Config | undefined {
     repositories,
     ...(allBranches !== undefined ? { allBranches } : {}),
     ...(attribution !== undefined ? { attribution } : {}),
+    ...(typeof concurrency === "number" ? { concurrency } : {}),
     ...(defaultAuthor !== undefined ? { defaultAuthor } : {}),
     ...(typeof defaultDays === "number" ? { defaultDays } : {}),
     ...(excludeAuthors !== undefined ? { excludeAuthors } : {}),

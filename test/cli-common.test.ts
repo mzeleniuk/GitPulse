@@ -7,6 +7,7 @@ import { parseArgs } from "node:util";
 import {
   collectRepoCommits,
   commonOptions,
+  mapWithConcurrency,
   REPO_FAILURE_EXIT_CODE,
   resolveRepoOptions,
   resolveRunOptions,
@@ -227,6 +228,14 @@ describe("resolveRunOptions", () => {
     assert.throws(() => resolve(["--max", "abc"]), /Invalid --max value: abc/);
   });
 
+  test("resolve --concurrency from the flag, the config and the default of 4", () => {
+    assert.equal(resolve([]).concurrency, 4);
+    assert.equal(resolve([], { concurrency: 2, repositories: [] }).concurrency, 2);
+    assert.equal(resolve(["--concurrency", "7"], { concurrency: 2, repositories: [] }).concurrency, 7);
+    assert.throws(() => resolve(["--concurrency", "0"]), /Invalid --concurrency value: 0/);
+    assert.throws(() => resolve(["--concurrency", "abc"]), /Invalid --concurrency value: abc/);
+  });
+
   test("read --fetch", () => {
     assert.equal(resolve(["--fetch"]).fetch, true);
   });
@@ -337,6 +346,38 @@ describe("resolveRepoOptions", () => {
   });
 });
 
+describe("mapWithConcurrency", () => {
+  test("keeps the item order when the tasks finish in another order", async () => {
+    const delays = [30, 5, 20, 1];
+
+    const results = await mapWithConcurrency(delays, 4, async (delay) => {
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, delay));
+      return delay;
+    });
+
+    assert.deepEqual(results, delays);
+  });
+
+  test("never runs more tasks than the limit", async () => {
+    let running = 0;
+    let peak = 0;
+
+    await mapWithConcurrency([1, 2, 3, 4, 5, 6, 7], 3, async () => {
+      running += 1;
+      peak = Math.max(peak, running);
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 5));
+      running -= 1;
+    });
+
+    assert.equal(peak, 3);
+  });
+
+  test("handles an empty list and a limit above the item count", async () => {
+    assert.deepEqual(await mapWithConcurrency([], 4, (item: number) => Promise.resolve(item)), []);
+    assert.deepEqual(await mapWithConcurrency([1, 2], 10, (item) => Promise.resolve(item * 2)), [2, 4]);
+  });
+});
+
 describe("collectRepoCommits", () => {
   let alpha: string;
   let beta: string;
@@ -408,6 +449,23 @@ describe("collectRepoCommits", () => {
     assert.ok(entry && !("error" in entry), "expected a repository entry");
     return entry;
   }
+
+  test("gives the same results at every concurrency", async () => {
+    const repos: Repo[] = [
+      { name: "beta", path: beta },
+      { name: "missing", path: missing },
+      { name: "alpha", path: alpha },
+      { name: "broken", path: broken },
+    ];
+
+    const sequential = await collect(repos, ["--concurrency", "1"]);
+
+    assert.deepEqual(await collect(repos, ["--concurrency", "4"]), sequential);
+    assert.deepEqual(
+      sequential.map((result) => result.name),
+      ["beta", "missing", "alpha", "broken"],
+    );
+  });
 
   test("returns the commits of each repository in config order", async () => {
     const results = await collect([

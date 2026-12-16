@@ -49,6 +49,7 @@ export type Commit = {
 export type Config = {
   allBranches?: boolean;
   attribution?: AttributionConfig;
+  concurrency?: number;
   defaultAuthor?: string | string[];
   defaultDays?: number;
   excludeAuthors?: string[];
@@ -153,6 +154,7 @@ export type RepoResult =
 
 export type RunOptions = {
   cli: CliFilters;
+  concurrency: number;
   config: Config;
   days?: number;
   fetch: boolean;

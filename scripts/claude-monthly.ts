@@ -51,6 +51,8 @@ Options:
       --max <number>           Maximum commits per repository. Keeps the most recent
                                commits and warns when older ones are cut.
                                Defaults to 5000
+      --concurrency <number>   Repositories to read at the same time. Defaults to
+                               config concurrency, then 4. The output keeps config order
       --json                   Output JSON instead of text
       --no-emails              Print author names without emails. Overrides config
                                redactEmails

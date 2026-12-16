@@ -1,5 +1,6 @@
 {
   "allBranches": true,
+  "concurrency": 4,
   "defaultAuthor": ["John Doe <john.doe@example.com>"],
   "defaultDays": 7,
   "excludeAuthors": ["\\[bot\\]"],

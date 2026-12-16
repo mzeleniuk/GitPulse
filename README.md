@@ -71,6 +71,7 @@ A leading `~` in a path expands to your home directory.
 | `allBranches`         | boolean            | `true`           | Read local and remote branches. `false` reads only the current branch.                                           |
 | `includeMergeCommits` | boolean            | `false`          | Include merge commits.                                                                                           |
 | `defaultAuthor`       | string or string[] | no author filter | Author filter. A string is a regular expression. Each array entry is matched literally. See author filter.       |
+| `concurrency`         | number, 1 or more  | `4`              | Repositories to read at the same time. `--concurrency` overrides it. See fetch and commit limit.                 |
 | `defaultDays`         | number, 1 or more  | `7`              | Trailing days for `npm run weekly` when you pass neither `--days` nor `--since`.                                 |
 | `weekStartsOn`        | string             | `"monday"`       | First day of the week for `--period this-week` and `last-week`, a lower case day name. See dates.                |
 | `excludeAuthors`      | string[]           | none             | Regular expressions. A commit whose `Name <email>` matches one is left out of both reports. See exclude commits. |
@@ -146,6 +147,7 @@ The check covers these rules:
 - `excludeAuthors` and `excludeSubjects`, at the top level and per repository, are arrays of non-empty strings that compile as regular expressions.
 - `defaultAuthor` and a repository `author` are a string or an array of strings.
 - `defaultDays` is a number of 1 or more. A string such as `"7"` is an error.
+- `concurrency` is a whole number of 1 or more.
 - A repository `webUrlTemplate` starts with `http://` or `https://`, contains `{hash}` and has no placeholder other than `{hash}` and `{path}`.
 - `attribution` is an object. Its `detectors` are objects with a non-empty `name`, an `emailPattern` that compiles and an optional `modelPattern` that compiles and has a capture group. Its `modelAliases` map a model name to a non-empty string.
 - No two listed repositories have the same name, because `--repos` selects by name. Set `name` on one of them to tell them apart. A scan object has no name to check, so the command checks the discovered names when it runs.
@@ -218,6 +220,7 @@ Branches: local and remote branches
 | `--strip-trailers`, `--no-strip-trailers` | Drop the trailer block from the bodies, or keep it. On for Markdown and off for JSON by default. See strip trailers. |
 | `--fetch`                                 | Run `git fetch --all --prune` before reading the log. See fetch and commit limit.                                    |
 | `--max <number>`                          | Maximum commits per repository. Defaults to `500`. See fetch and commit limit.                                       |
+| `--concurrency <number>`                  | Repositories to read at the same time. Defaults to `concurrency`, then `4`. See fetch and commit limit.              |
 | `--json`                                  | Print JSON instead of Markdown.                                                                                      |
 | `--output <path>`                         | Write the report to a file instead of stdout. See output file and clipboard.                                         |
 | `--copy`                                  | Copy the report to the clipboard. See output file and clipboard.                                                     |
@@ -468,6 +471,7 @@ Detectors from the config come before the built-in one, in the order you list th
 | `--all-branches`, `--no-all-branches` | Read local and remote branches, or only the current branch. `--current-branch` is an alias for `--no-all-branches`.   |
 | `--fetch`                             | Run `git fetch --all --prune` before reading the log. See fetch and commit limit.                                     |
 | `--max <number>`                      | Maximum commits per repository. Defaults to `5000`. See fetch and commit limit.                                       |
+| `--concurrency <number>`              | Repositories to read at the same time. Defaults to `concurrency`, then `4`. See fetch and commit limit.               |
 | `--json`                              | Print JSON instead of text. See attribution JSON output.                                                              |
 | `--no-emails`, `--emails`             | Print author names without emails, or keep them. Overrides `redactEmails`.                                            |
 | `-h`, `--help`                        | Print the help text.                                                                                                  |
@@ -507,6 +511,8 @@ Repeat the option to match literal names or emails without escaping: `--author "
 In the config, a `defaultAuthor` or repository `author` string is a regular expression. Each entry of an array is matched literally. The filter matches the `Name <email>` form of the author.
 
 ### Fetch and commit limit
+
+GitPulse reads up to 4 repositories at the same time, so a run with `--fetch` takes about as long as its slowest repositories instead of the sum of all fetches. Set `--concurrency <number>` or the `concurrency` config key to change the limit. `--concurrency 1` reads one repository at a time. The report lists the repositories in config order, whatever order they finish in. Each progress line on stderr starts with the repository name, such as `[my-backend-api] Fetching...`, and lines from different repositories may interleave.
 
 `--fetch` never prompts for a password. If a fetch fails or takes longer than 60 seconds, the repository gets a warning, and the report is built from the local data.
 
