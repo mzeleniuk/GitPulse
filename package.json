@@ -1,6 +1,6 @@
 {
   "name": "git-pulse",
-  "version": "1.6.4",
+  "version": "1.6.5",
   "description": "CLI for reporting Git activity and AI commit attribution across multiple repositories.",
   "private": true,
   "repository": {
@@ -14,6 +14,7 @@
     "claude-monthly": "node scripts/claude-monthly.ts",
     "format:check": "prettier --check .",
     "format": "prettier --write .",
+    "init": "node scripts/init.ts",
     "lint": "eslint .",
     "test": "node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit -p .",

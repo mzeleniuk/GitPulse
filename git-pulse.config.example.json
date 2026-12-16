@@ -10,6 +10,11 @@
     {
       "name": "shared-components",
       "path": "~/work/shared-components"
+    },
+    {
+      "scan": "~/projects",
+      "depth": 2,
+      "exclude": ["archive"]
     }
   ],
   "weekStartsOn": "monday"

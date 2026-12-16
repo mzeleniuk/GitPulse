@@ -192,7 +192,10 @@ async function main() {
     ...(values.month !== undefined ? { fixedRange: parseMonth(values.month) } : {}),
   });
 
-  const collected = await collectRepoCommits(filterRepos(config, run.requestedRepoSet), run, { includeBodies: true });
+  const collected = await collectRepoCommits(await filterRepos(config, run.requestedRepoSet), run, {
+    includeBodies: true,
+  });
+
   const rules = buildAttributionRules(config.attribution);
 
   const results: RepoAttributionResult[] = collected.map((repo) => {

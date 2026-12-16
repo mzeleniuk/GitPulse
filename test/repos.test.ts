@@ -110,30 +110,30 @@ const CONFIG: Config = {
   repositories: ["/srv/app", { name: "backend", path: "/srv/api" }, { path: "/srv/web" }],
 };
 
-test("filterRepos returns every repository without a filter", () => {
+test("filterRepos returns every repository without a filter", async () => {
   assert.deepEqual(
-    filterRepos(CONFIG).map((repo) => repo.name),
+    (await filterRepos(CONFIG)).map((repo) => repo.name),
     ["app", "backend", "web"],
   );
 });
 
-test("filterRepos keeps config order and matches the normalized name", () => {
+test("filterRepos keeps config order and matches the normalized name", async () => {
   assert.deepEqual(
-    filterRepos(CONFIG, new Set(["web", "backend"])).map((repo) => repo.name),
+    (await filterRepos(CONFIG, new Set(["web", "backend"]))).map((repo) => repo.name),
     ["backend", "web"],
   );
 });
 
-test("filterRepos does not match the directory of a renamed repository", () => {
-  assert.throws(() => filterRepos(CONFIG, new Set(["api"])), /No configured repositories matched: api/);
+test("filterRepos does not match the directory of a renamed repository", async () => {
+  await assert.rejects(filterRepos(CONFIG, new Set(["api"])), /No configured repositories matched: api/);
 });
 
-test("filterRepos lists every requested name when none matches", () => {
-  assert.throws(() => filterRepos(CONFIG, new Set(["x", "y"])), /No configured repositories matched: x, y/);
+test("filterRepos lists every requested name when none matches", async () => {
+  await assert.rejects(filterRepos(CONFIG, new Set(["x", "y"])), /No configured repositories matched: x, y/);
 });
 
-test("filterRepos rejects an empty repository list", () => {
-  assert.throws(() => filterRepos({ repositories: [] }), /No repositories configured\./);
+test("filterRepos rejects an empty repository list", async () => {
+  await assert.rejects(filterRepos({ repositories: [] }), /No repositories configured\./);
 });
 
 const originalEnv = {

@@ -1,6 +1,6 @@
 # GitPulse
 
-GitPulse is a TypeScript command line tool that reads a JSON config listing local Git repositories and runs `git log` in each one. It has two reports. `npm run weekly` lists commits per repository as Markdown or JSON, with a suggested instruction for an LLM. It can write the report to a file or copy it to the clipboard. `npm run claude-monthly` counts the commits whose message has a `Co-Authored-By` line from an AI tool, per repository, tool, model and author, and in total across the repositories. Claude is built in, and the config adds other tools. It prints text or JSON.
+GitPulse is a TypeScript command line tool that reads a JSON config listing local Git repositories, or directories to scan for them, and runs `git log` in each one. It has two reports. `npm run weekly` lists commits per repository as Markdown or JSON, with a suggested instruction for an LLM. It can write the report to a file or copy it to the clipboard. `npm run claude-monthly` counts the commits whose message has a `Co-Authored-By` line from an AI tool, per repository, tool, model and author, and in total across the repositories. Claude is built in, and the config adds other tools. It prints text or JSON.
 
 ## Requirements
 
@@ -14,10 +14,10 @@ GitPulse is a TypeScript command line tool that reads a JSON config listing loca
 git clone git@github.com:mzeleniuk/GitPulse.git
 cd GitPulse
 npm ci
-cp git-pulse.config.example.json git-pulse.config.json
+npm run init
 ```
 
-Edit `git-pulse.config.json` and list your repositories. Git ignores that file, so your repository list stays private. Never commit it.
+`npm run init` asks for the directories that hold your repositories and writes `git-pulse.config.json`. See [init command](#init-command). To write the config by hand, copy `git-pulse.config.example.json` to `git-pulse.config.json` and list your repositories. Git ignores that file, so your repository list stays private. Never commit it.
 
 There is no build step. Node runs the `.ts` files directly by stripping the types, so no TypeScript runner is installed. Run the scripts from the project directory with `npm run`, and put `--` before the script options.
 
@@ -51,6 +51,11 @@ A leading `~` in a path expands to your home directory.
       "name": "shared-components",
       "path": "~/work/shared-components",
       "allBranches": false
+    },
+    {
+      "scan": "~/projects",
+      "depth": 2,
+      "exclude": ["archive"]
     }
   ]
 }
@@ -60,7 +65,7 @@ A leading `~` in a path expands to your home directory.
 
 | Key                   | Type               | Default          | Meaning                                                                                                    |
 | --------------------- | ------------------ | ---------------- | ---------------------------------------------------------------------------------------------------------- |
-| `repositories`        | array              | none, required   | Repositories to report on. Each entry is a path string or an object, see the next table.                   |
+| `repositories`        | array              | none, required   | Repositories to report on. Each entry is a path string, a repository object or a scan object, see below.   |
 | `allBranches`         | boolean            | `true`           | Read local and remote branches. `false` reads only the current branch.                                     |
 | `includeMergeCommits` | boolean            | `false`          | Include merge commits.                                                                                     |
 | `defaultAuthor`       | string or string[] | no author filter | Author filter. A string is a regular expression. Each array entry is matched literally. See author filter. |
@@ -72,7 +77,7 @@ A leading `~` in a path expands to your home directory.
 
 ### Repository keys
 
-A repository entry is either a path string or an object with these keys.
+A repository entry is a path string, an object with these keys, or a scan object, see the next section.
 
 | Key                   | Type               | Default                             | Meaning                                                                                                                       |
 | --------------------- | ------------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
@@ -82,6 +87,24 @@ A repository entry is either a path string or an object with these keys.
 | `includeMergeCommits` | boolean            | The top-level `includeMergeCommits` | Overrides the top-level value for this repository.                                                                            |
 | `author`              | string or string[] | The top-level `defaultAuthor`       | Author filter for this repository. It takes a string or an array, like `defaultAuthor`.                                       |
 | `webUrlTemplate`      | string             | none                                | Commit link for a host that GitPulse does not know, such as `https://git.example.com/{path}/commit/{hash}`. See commit links. |
+
+### Scan keys
+
+A scan object stands for every Git repository under a directory. GitPulse expands it each time a report runs, so a new clone shows up in the next report without a config edit. A scan object has no other keys. To set options for one repository, list it as a repository object too. The listed entry wins over the discovered one.
+
+| Key       | Type     | Default        | Meaning                                                                                                                                                                |
+| --------- | -------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scan`    | string   | none, required | Directory to search. A leading `~` expands to your home directory.                                                                                                     |
+| `depth`   | integer  | `2`            | How many levels below `scan` to search. `1` reads only the children of `scan`. `scan` itself counts when it is a repository.                                           |
+| `exclude` | string[] | none           | Directories to skip. An entry matches a directory name, such as `archive`, or a path under `scan` written with `/`, such as `work/old`. Both skip the whole directory. |
+
+A directory is a repository when it contains a `.git` directory or a `.git` file, which is what a linked worktree has. The search does not enter a repository, so a submodule or a clone inside another repository is not listed. It skips `node_modules`, hidden directories and symbolic links.
+
+Each repository counts once. GitPulse resolves the root of every repository with `git rev-parse --show-toplevel`, and drops a discovered repository whose root is already listed or already discovered by an earlier scan. The report lists repositories in config order, and a scan contributes its repositories in alphabetical order of their paths.
+
+A discovered repository is named after its directory. If another repository already has that name, it is named by its path under `scan`, such as `work/app`, and then by that path with the `scan` directory name in front. If the name is still taken, the command fails and asks you to set a `name` on a listed repository. `--repos` selects discovered repositories by these names.
+
+A `scan` directory that does not exist stops the command with exit code 1. If the config has no repository and its scans find none, the command fails with `No repositories found`.
 
 ### Option precedence
 
@@ -110,16 +133,35 @@ The check covers these rules:
 
 - The file contains valid JSON. A syntax error names the file.
 - The root is an object with a `repositories` array.
-- Each repository is a non-empty path string, or an object with a non-empty `path` and an optional non-empty `name`.
+- Each repository is a non-empty path string, an object with a non-empty `path` and an optional non-empty `name`, or a scan object with a non-empty `scan`.
+- A scan object's `depth` is a whole number of 1 or more, and its `exclude` is an array of non-empty strings.
 - `allBranches`, `includeMergeCommits` and `redactEmails` are `true` or `false`, at the top level and per repository.
 - `prompt` is a non-empty string.
 - `defaultAuthor` and a repository `author` are a string or an array of strings.
 - `defaultDays` is a number of 1 or more. A string such as `"7"` is an error.
 - A repository `webUrlTemplate` starts with `http://` or `https://`, contains `{hash}` and has no placeholder other than `{hash}` and `{path}`.
 - `attribution` is an object. Its `detectors` are objects with a non-empty `name`, an `emailPattern` that compiles and an optional `modelPattern` that compiles and has a capture group. Its `modelAliases` map a model name to a non-empty string.
-- No two repositories have the same name, because `--repos` selects by name. Set `name` on one of them to tell them apart.
+- No two listed repositories have the same name, because `--repos` selects by name. Set `name` on one of them to tell them apart. A scan object has no name to check, so the command checks the discovered names when it runs.
 
 An unknown key, such as `allBranch` instead of `allBranches`, does not stop the run. The command ignores the key and prints a warning to stderr that names the file and the key.
+
+## Init command
+
+```bash
+npm run init
+```
+
+The command asks for the directories to scan, separated by commas. It checks that each one exists, lists the repositories it finds, and asks you to confirm before it writes. The config it writes has one scan object per directory, with `"depth": 2`. It takes `defaultAuthor` from `git config user.name` and `git config user.email`, written as `Name <email>`. If neither is set, the config has no `defaultAuthor`. Edit the file afterwards to add `exclude`, per-repository options or other keys.
+
+The command asks again when a directory does not exist or holds no repository. It reads answers line by line, so you can pipe them in. Ctrl+D before the last answer stops the command without writing.
+
+The file goes to the first match of the `--config` option, the `GIT_PULSE_CONFIG` environment variable, and `./git-pulse.config.json`. The command stops without asking anything when that file exists. Pass `--force` to replace it.
+
+| Option                | Meaning                          |
+| --------------------- | -------------------------------- |
+| `-c, --config <path>` | Where to write the config.       |
+| `--force`             | Replace an existing config file. |
+| `-h, --help`          | Show help.                       |
 
 ## Weekly report
 
@@ -504,6 +546,7 @@ npm test
 
 | Script                 | What it does                                                                                    |
 | ---------------------- | ----------------------------------------------------------------------------------------------- |
+| `npm run init`         | Asks for the directories to scan and writes the config. See init command.                       |
 | `npm run typecheck`    | Runs `tsc --noEmit`.                                                                            |
 | `npm run lint`         | Runs ESLint with the `typescript-eslint` recommended type-checked rules.                        |
 | `npm run format`       | Rewrites the files with Prettier. Prettier wraps lines at 120 characters and uses its defaults. |
@@ -518,17 +561,18 @@ GitHub Actions runs the typecheck, lint, format check and tests on every push to
 
 ## Files
 
-| File                             | Contents                                                                                                                       |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `scripts/weekly-git-activity.ts` | The weekly report.                                                                                                             |
-| `scripts/claude-monthly.ts`      | The AI attribution report.                                                                                                     |
-| `scripts/cli-common.ts`          | Options, option resolution and the per-repository loop that both reports share.                                                |
-| `scripts/git-activity.ts`        | The `git` wrapper, `readCommits()`, `parseGitLog()`, author filters, date parsing, config path lookup and the LLM instruction. |
-| `scripts/report-output.ts`       | Output path, report file and clipboard copy for the weekly report.                                                             |
-| `scripts/config.ts`              | Config loading and validation.                                                                                                 |
-| `scripts/claude-attribution.ts`  | Attribution detectors, line matching and aggregation.                                                                          |
-| `scripts/remote-url.ts`          | Credential removal from remote URLs and commit links.                                                                          |
-| `scripts/types.ts`               | Shared types.                                                                                                                  |
+| File                             | Contents                                                                                                                                             |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/weekly-git-activity.ts` | The weekly report.                                                                                                                                   |
+| `scripts/claude-monthly.ts`      | The AI attribution report.                                                                                                                           |
+| `scripts/cli-common.ts`          | Options, option resolution and the per-repository loop that both reports share.                                                                      |
+| `scripts/git-activity.ts`        | The `git` wrapper, `readCommits()`, `parseGitLog()`, author filters, date parsing, config path lookup, repository discovery and the LLM instruction. |
+| `scripts/report-output.ts`       | Output path, report file and clipboard copy for the weekly report.                                                                                   |
+| `scripts/config.ts`              | Config loading and validation.                                                                                                                       |
+| `scripts/init.ts`                | `npm run init`. Prompts, repository listing and config writing.                                                                                      |
+| `scripts/claude-attribution.ts`  | Attribution detectors, line matching and aggregation.                                                                                                |
+| `scripts/remote-url.ts`          | Credential removal from remote URLs and commit links.                                                                                                |
+| `scripts/types.ts`               | Shared types.                                                                                                                                        |
 
 ## License
 

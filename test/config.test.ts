@@ -60,7 +60,7 @@ test("loadConfig names the file when the config is invalid", () => {
   const configPath = writeConfigFile(`{"repositories": [123]}`);
 
   assert.throws(() => loadConfig(configPath), {
-    message: `Invalid config file ${configPath}\n  - repositories[0] must be a path string or an object with a "path" key, got 123`,
+    message: `Invalid config file ${configPath}\n  - repositories[0] must be a path string, or an object with a "path" or a "scan" key, got 123`,
   });
 });
 
@@ -540,5 +540,64 @@ describe("weekStartsOn", () => {
         String(value),
       );
     }
+  });
+});
+
+describe("scan entries", () => {
+  test("are accepted with every key and kept as written", () => {
+    const raw = {
+      repositories: ["/srv/app", { depth: 3, exclude: ["archive", "work/old"], scan: "~/code" }, { scan: "~/work" }],
+    };
+
+    assert.deepEqual(validateConfig(raw, CONFIG_PATH), { config: raw, warnings: [] });
+  });
+
+  test("require a non-empty scan directory", () => {
+    assert.match(failure({ repositories: [{ scan: "" }] }), /- repositories\[0\]\.scan must be a non-empty string/);
+    assert.match(
+      failure({ repositories: [{ scan: 5, depth: 1 }] }),
+      /- repositories\[0\]\.scan must be a non-empty string, got 5/,
+    );
+  });
+
+  test("name a depth that is not a whole number of 1 or more", () => {
+    for (const depth of [0, 1.5, -1, "2", null]) {
+      assert.match(
+        failure({ repositories: [{ scan: "~/code", depth }] }),
+        /- repositories\[0\]\.depth must be a whole number of 1 or more, got /,
+      );
+    }
+  });
+
+  test("name an exclude that is not an array of non-empty strings", () => {
+    assert.match(
+      failure({ repositories: [{ scan: "~/code", exclude: "archive" }] }),
+      /- repositories\[0\]\.exclude must be an array of directory names, got "archive"/,
+    );
+
+    const message = failure({ repositories: [{ scan: "~/code", exclude: ["ok", "", 7] }] });
+
+    assert.match(message, /- repositories\[0\]\.exclude\[1\] must be a non-empty string/);
+    assert.match(message, /- repositories\[0\]\.exclude\[2\] must be a non-empty string, got 7/);
+    assert.doesNotMatch(message, /exclude\[0\]/);
+  });
+
+  test("warn about an unknown key and drop it", () => {
+    const { config, warnings } = validateConfig(
+      { repositories: [{ scan: "~/code", name: "code", path: "/srv/x" }] },
+      CONFIG_PATH,
+    );
+
+    assert.deepEqual(config.repositories, [{ scan: "~/code" }]);
+    assert.deepEqual(warnings, [
+      `Warning: config file ${CONFIG_PATH}: unknown key "repositories[0].name" is ignored`,
+      `Warning: config file ${CONFIG_PATH}: unknown key "repositories[0].path" is ignored`,
+    ]);
+  });
+
+  test("do not count as a repository name", () => {
+    assert.doesNotThrow(() =>
+      validateConfig({ repositories: [{ scan: "~/code" }, { scan: "~/work" }, "~/code/app"] }, CONFIG_PATH),
+    );
   });
 });

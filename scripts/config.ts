@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 
 import { compileEmailPattern, compileModelPattern } from "./claude-attribution.ts";
-import { errorMessage, normalizeRepo, WEEK_START_DAYS } from "./git-activity.ts";
-import type { AttributionConfig, AttributionDetectorConfig, Config, RepoInput, WeekStart } from "./types.ts";
+import { errorMessage, isScanInput, normalizeRepo, WEEK_START_DAYS } from "./git-activity.ts";
+import type { AttributionConfig, AttributionDetectorConfig, Config, RepoInput, ScanInput, WeekStart } from "./types.ts";
 
 type Report = { problems: string[]; warnings: string[] };
 
@@ -20,6 +20,7 @@ const CONFIG_KEYS: readonly (keyof Config)[] = [
 
 const ATTRIBUTION_KEYS = ["detectors", "modelAliases"];
 const DETECTOR_KEYS = ["emailPattern", "modelPattern", "name"];
+const SCAN_KEYS = ["depth", "exclude", "scan"];
 const REPO_KEYS = ["allBranches", "author", "includeMergeCommits", "name", "path", "webUrlTemplate"];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -246,7 +247,48 @@ function readWebUrlTemplate(source: Record<string, unknown>, at: string, report:
   return report.problems.length === problemsBefore ? value : undefined;
 }
 
-function readRepoEntry(entry: unknown, index: number, report: Report): RepoInput | undefined {
+function readScanEntry(entry: Record<string, unknown>, at: string, report: Report): ScanInput | undefined {
+  const problemsBefore = report.problems.length;
+  const { depth, exclude, scan } = entry;
+
+  warnUnknownKeys(entry, SCAN_KEYS, `${at}.`, report);
+
+  if (!isNonEmptyString(scan)) {
+    report.problems.push(mustBe(`${at}.scan`, "a non-empty string", scan));
+  }
+
+  if (depth !== undefined && (typeof depth !== "number" || !Number.isInteger(depth) || depth < 1)) {
+    report.problems.push(mustBe(`${at}.depth`, "a whole number of 1 or more", depth));
+  }
+
+  const names: string[] = [];
+
+  if (exclude !== undefined) {
+    if (Array.isArray(exclude)) {
+      exclude.forEach((name: unknown, index) => {
+        if (isNonEmptyString(name)) {
+          names.push(name);
+        } else {
+          report.problems.push(mustBe(`${at}.exclude[${index}]`, "a non-empty string", name));
+        }
+      });
+    } else {
+      report.problems.push(mustBe(`${at}.exclude`, "an array of directory names", exclude));
+    }
+  }
+
+  if (!isNonEmptyString(scan) || report.problems.length > problemsBefore) {
+    return undefined;
+  }
+
+  return {
+    scan,
+    ...(typeof depth === "number" ? { depth } : {}),
+    ...(exclude !== undefined ? { exclude: names } : {}),
+  };
+}
+
+function readRepoEntry(entry: unknown, index: number, report: Report): RepoInput | ScanInput | undefined {
   const at = `repositories[${index}]`;
 
   if (typeof entry === "string") {
@@ -257,8 +299,12 @@ function readRepoEntry(entry: unknown, index: number, report: Report): RepoInput
   }
 
   if (!isRecord(entry)) {
-    report.problems.push(mustBe(at, 'a path string or an object with a "path" key', entry));
+    report.problems.push(mustBe(at, 'a path string, or an object with a "path" or a "scan" key', entry));
     return undefined;
+  }
+
+  if ("scan" in entry) {
+    return readScanEntry(entry, at, report);
   }
 
   const prefix = `${at}.`;
@@ -295,11 +341,12 @@ function readRepoEntry(entry: unknown, index: number, report: Report): RepoInput
 }
 
 // --repos matches a repository by name, so two repositories with the same name cannot be told apart.
-function reportDuplicateNames(entries: (RepoInput | undefined)[], report: Report): void {
+// A scan entry has no name until it runs, so only the listed repositories are checked here.
+function reportDuplicateNames(entries: (RepoInput | ScanInput | undefined)[], report: Report): void {
   const firstIndexByName = new Map<string, number>();
 
   entries.forEach((entry, index) => {
-    if (entry === undefined) return;
+    if (entry === undefined || isScanInput(entry)) return;
 
     const { name } = normalizeRepo(entry);
     const first = firstIndexByName.get(name);
@@ -355,7 +402,7 @@ function readConfig(raw: unknown, report: Report): Config | undefined {
     report.problems.push(mustBe("defaultDays", "a number of 1 or more", defaultDays));
   }
 
-  let repositories: RepoInput[] = [];
+  let repositories: (RepoInput | ScanInput)[] = [];
 
   if (!Array.isArray(raw.repositories)) {
     report.problems.push(mustBe("repositories", "an array of repositories", raw.repositories));

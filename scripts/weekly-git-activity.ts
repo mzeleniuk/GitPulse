@@ -248,7 +248,7 @@ async function main() {
     periodConflicts: [{ flag: "--days", value: values.days }],
   });
 
-  const collected = await collectRepoCommits(filterRepos(config, run.requestedRepoSet), run, {
+  const collected = await collectRepoCommits(await filterRepos(config, run.requestedRepoSet), run, {
     includeBodies: values.bodies ?? false,
   });
 

@@ -54,7 +54,7 @@ export type Config = {
   includeMergeCommits?: boolean;
   prompt?: string;
   redactEmails?: boolean;
-  repositories: RepoInput[];
+  repositories: (RepoInput | ScanInput)[];
   weekStartsOn?: WeekStart;
 };
 
@@ -155,6 +155,12 @@ export type RunOptions = {
   requestedRepoSet?: Set<string>;
   since: Date;
   until: Date;
+};
+
+export type ScanInput = {
+  depth?: number;
+  exclude?: string[];
+  scan: string;
 };
 
 export type ToolAttributionStat = {
