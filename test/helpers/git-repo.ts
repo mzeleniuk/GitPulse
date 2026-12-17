@@ -40,7 +40,7 @@ export function createTempDir(): string {
 export function runGit(
   cwd: string,
   args: string[],
-  options: { date?: string; identity?: Identity; input?: string } = {},
+  options: { committerDate?: string; date?: string; identity?: Identity; input?: string } = {},
 ): string {
   const identity = options.identity ?? DEFAULT_IDENTITY;
 
@@ -55,6 +55,10 @@ export function runGit(
   if (options.date !== undefined) {
     env.GIT_AUTHOR_DATE = options.date;
     env.GIT_COMMITTER_DATE = options.date;
+  }
+
+  if (options.committerDate !== undefined) {
+    env.GIT_COMMITTER_DATE = options.committerDate;
   }
 
   return execFileSync(
@@ -90,7 +94,12 @@ export function initRepo(options: { bare?: boolean } = {}): string {
 
 // Makes an empty commit. The message can have a body, and a "#" line in it is
 // kept as written.
-export function commit(repo: string, message: string, options: { date: string; identity?: Identity }): string {
+// date sets the author and committer dates. committerDate overrides the committer date.
+export function commit(
+  repo: string,
+  message: string,
+  options: { committerDate?: string; date: string; identity?: Identity },
+): string {
   runGit(repo, ["commit", "--quiet", "--allow-empty", "--cleanup=whitespace", "--file=-"], {
     ...options,
     input: message,

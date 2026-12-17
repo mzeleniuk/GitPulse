@@ -65,20 +65,21 @@ A leading `~` in a path expands to your home directory.
 
 ### Top-level keys
 
-| Key                   | Type               | Default          | Meaning                                                                                                          |
-| --------------------- | ------------------ | ---------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `repositories`        | array              | none, required   | Repositories to report on. Each entry is a path string, a repository object or a scan object, see below.         |
-| `allBranches`         | boolean            | `true`           | Read local and remote branches. `false` reads only the current branch.                                           |
-| `includeMergeCommits` | boolean            | `false`          | Include merge commits.                                                                                           |
-| `defaultAuthor`       | string or string[] | no author filter | Author filter. A string is a regular expression. Each array entry is matched literally. See author filter.       |
-| `concurrency`         | number, 1 or more  | `4`              | Repositories to read at the same time. `--concurrency` overrides it. See fetch and commit limit.                 |
-| `defaultDays`         | number, 1 or more  | `7`              | Trailing days for `npm run weekly` when you pass neither `--days` nor `--since`.                                 |
-| `weekStartsOn`        | string             | `"monday"`       | First day of the week for `--period this-week` and `last-week`, a lower case day name. See dates.                |
-| `excludeAuthors`      | string[]           | none             | Regular expressions. A commit whose `Name <email>` matches one is left out of both reports. See exclude commits. |
-| `excludeSubjects`     | string[]           | none             | Regular expressions. A commit whose subject matches one is left out of both reports. See exclude commits.        |
-| `redactEmails`        | boolean            | `false`          | Omit author emails from both reports. See omit author emails.                                                    |
-| `prompt`              | string             | Built-in text    | Replaces the suggested LLM instruction in the weekly Markdown. See prompt.                                       |
-| `attribution`         | object             | Claude only      | Rules for the attribution report: `detectors` and `modelAliases`. See detectors and model aliases.               |
+| Key                   | Type               | Default          | Meaning                                                                                                                               |
+| --------------------- | ------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `repositories`        | array              | none, required   | Repositories to report on. Each entry is a path string, a repository object or a scan object, see below.                              |
+| `allBranches`         | boolean            | `true`           | Read local and remote branches. `false` reads only the current branch.                                                                |
+| `includeMergeCommits` | boolean            | `false`          | Include merge commits.                                                                                                                |
+| `defaultAuthor`       | string or string[] | no author filter | Author filter. A string is a regular expression. Each array entry is matched literally. See author filter.                            |
+| `concurrency`         | number, 1 or more  | `4`              | Repositories to read at the same time. `--concurrency` overrides it. See fetch and commit limit.                                      |
+| `dateField`           | string             | `"committer"`    | Date that the range and the reports use: `"committer"` or `"author"`. `--date-field` overrides it. See author date or committer date. |
+| `defaultDays`         | number, 1 or more  | `7`              | Trailing days for `npm run weekly` when you pass neither `--days` nor `--since`.                                                      |
+| `weekStartsOn`        | string             | `"monday"`       | First day of the week for `--period this-week` and `last-week`, a lower case day name. See dates.                                     |
+| `excludeAuthors`      | string[]           | none             | Regular expressions. A commit whose `Name <email>` matches one is left out of both reports. See exclude commits.                      |
+| `excludeSubjects`     | string[]           | none             | Regular expressions. A commit whose subject matches one is left out of both reports. See exclude commits.                             |
+| `redactEmails`        | boolean            | `false`          | Omit author emails from both reports. See omit author emails.                                                                         |
+| `prompt`              | string             | Built-in text    | Replaces the suggested LLM instruction in the weekly Markdown. See prompt.                                                            |
+| `attribution`         | object             | Claude only      | Rules for the attribution report: `detectors` and `modelAliases`. See detectors and model aliases.                                    |
 
 ### Repository keys
 
@@ -222,6 +223,7 @@ Branches: local and remote branches
 | `--strip-trailers`, `--no-strip-trailers` | Drop the trailer block from the bodies, or keep it. On for Markdown and off for JSON by default. See strip trailers. |
 | `--stats`                                 | Add diff statistics to each commit, each repository and the totals. See diff statistics.                             |
 | `--group-by <name>`                       | Group the Markdown by `repo` (default), `day` or `author`. See group the output.                                     |
+| `--date-field <name>`                     | Use the `committer` (default) or `author` date for the range and the output. See author date or committer date.      |
 | `--fetch`                                 | Run `git fetch --all --prune` before reading the log. See fetch and commit limit.                                    |
 | `--max <number>`                          | Maximum commits per repository. Defaults to `500`. See fetch and commit limit.                                       |
 | `--concurrency <number>`                  | Repositories to read at the same time. Defaults to `concurrency`, then `4`. See fetch and commit limit.              |
@@ -506,6 +508,7 @@ Detectors from the config come before the built-in one, in the order you list th
 | `-r`, `--repos <names>`               | Comma-separated repository names to include, for example `app,api`.                                                   |
 | `--merges`, `--no-merges`             | Include or exclude merge commits. `--include-merges` is an alias for `--merges`.                                      |
 | `--all-branches`, `--no-all-branches` | Read local and remote branches, or only the current branch. `--current-branch` is an alias for `--no-all-branches`.   |
+| `--date-field <name>`                 | Use the `committer` (default) or `author` date for the range. See author date or committer date.                      |
 | `--fetch`                             | Run `git fetch --all --prune` before reading the log. See fetch and commit limit.                                     |
 | `--max <number>`                      | Maximum commits per repository. Defaults to `5000`. See fetch and commit limit.                                       |
 | `--concurrency <number>`              | Repositories to read at the same time. Defaults to `concurrency`, then `4`. See fetch and commit limit.               |
@@ -538,6 +541,17 @@ Detectors from the config come before the built-in one, in the order you list th
 | `last-month` | The whole previous month, from its first day to the first day of this month.      |
 
 A week starts on Monday. Set `weekStartsOn` in the config to another day, for example `"sunday"`. `last-week` covers the same seven days whenever you run it during the current week. `--days 7` does not, because it counts back from the current time.
+
+### Author date or committer date
+
+Git stores two dates per commit. The author date is when the work was written. The committer date is when the commit was created, and a rebase, a cherry-pick or an amend sets it to the time of that action. By default GitPulse uses the committer date, as `git log --since` does. After a rebase, old work then appears with the date of the rebase.
+
+Pass `--date-field author` or set `"dateField": "author"` in the config to use the author date. The flag overrides the config key. The range, the date in the output and the grouping by day all use the chosen date.
+
+Git cannot filter on the author date, so with `author` GitPulse leaves `--since` and `--until` out of the `git log` call. It reads the newest `--max` commits of each repository and keeps the ones whose author date is in the range, oldest first. This has two effects:
+
+- A repository with a long history reads `--max` commits whatever the range is. Raise `--max` when a range reaches back past them. The report warns that older commits were cut only while the oldest commit that Git read was authored inside the range.
+- A commit whose committer date is older than the range is found only when it is among the newest `--max` commits.
 
 ### Author filter
 

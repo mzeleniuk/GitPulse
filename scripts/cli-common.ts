@@ -14,6 +14,7 @@ import {
   readCommits,
   resolveCliAuthor,
   resolveCliToggle,
+  resolveDateField,
   resolveExclusions,
   resolveFilters,
   resolveRedactEmails,
@@ -30,6 +31,9 @@ export const DEFAULT_CONCURRENCY = 4;
 // its own parseArgs call, which must also set allowNegative.
 export const commonOptions = {
   concurrency: {
+    type: "string",
+  },
+  "date-field": {
     type: "string",
   },
   config: {
@@ -149,6 +153,7 @@ export function resolveRunOptions(
     cli,
     concurrency: parseConcurrency(values.concurrency, config.concurrency ?? DEFAULT_CONCURRENCY),
     config,
+    dateField: resolveDateField(values["date-field"], config),
     fetch: values.fetch === true,
     filters: resolveFilters({ cli, config }),
     maxCommits: parseMaxCommits(values.max, defaults.maxCommits),
@@ -218,6 +223,7 @@ async function readRepo(
       includeBodies: options.includeBodies,
       includeStats: options.includeStats ?? false,
       maxCommits: run.maxCommits,
+      dateField: run.dateField,
       ...(filters.author !== undefined ? { author: filters.author } : {}),
     });
 

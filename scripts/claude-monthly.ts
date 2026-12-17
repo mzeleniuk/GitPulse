@@ -47,6 +47,9 @@ Options:
                                Read all local and remote branches or only the current
                                branch. Defaults to all branches. Overrides the config
                                (--current-branch is an alias for --no-all-branches)
+      --date-field <name>      Date that the range and the report use: committer (default)
+                               or author. Author reads the newest --max commits and
+                               filters them by author date. Overrides config dateField
       --fetch                  Run git fetch --all --prune before reading logs
       --max <number>           Maximum commits per repository. Keeps the most recent
                                commits and warns when older ones are cut.
@@ -75,6 +78,7 @@ Examples:
   npm run claude-monthly -- --since 2026-07-01 --until 2026-07-27
   npm run claude-monthly -- --month 2026-06 --json
   npm run claude-monthly -- --period last-month
+  npm run claude-monthly -- --period last-month --date-field author
 `);
 }
 

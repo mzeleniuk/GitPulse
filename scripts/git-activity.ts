@@ -10,6 +10,7 @@ import type {
   CliFilters,
   Commit,
   Config,
+  DateField,
   DiffStats,
   Filters,
   GroupBy,
@@ -244,6 +245,23 @@ export function parseGroupBy(value: string | undefined): GroupBy {
   }
 
   return groupBy;
+}
+
+export const DATE_FIELD_VALUES: readonly DateField[] = ["committer", "author"];
+
+export function isDateField(value: unknown): value is DateField {
+  return DATE_FIELD_VALUES.some((candidate) => candidate === value);
+}
+
+// The CLI flag wins over the config key. Without either, Git's own date is used.
+export function resolveDateField(cli: string | undefined, config: Config): DateField {
+  if (cli === undefined) return config.dateField ?? "committer";
+
+  if (!isDateField(cli)) {
+    throw new Error(`Invalid --date-field value: ${cli}. Use ${DATE_FIELD_VALUES.join(", ")}.`);
+  }
+
+  return cli;
 }
 
 export function truncationMessage(shown: number): string {
@@ -648,6 +666,29 @@ export function parseGitLog(output: string, includeBodies: boolean, includeStats
     .filter((commit) => commit.hash);
 }
 
+// Without --since and --until, Git returns the newest maxCommits + 1 commits in
+// any date. Keep the ones whose author date is in the range, oldest first. Git
+// cut older commits when it hit the limit, and one of them may be in the range
+// unless the oldest commit it read was authored before the range starts.
+function limitToAuthorDates(
+  commits: Commit[],
+  options: { since: Date; until: Date; maxCommits: number },
+): { commits: Commit[]; truncated: boolean } {
+  const hitLimit = commits.length > options.maxCommits;
+  const read = hitLimit ? commits.slice(1) : commits;
+  const since = options.since.getTime();
+  const until = options.until.getTime();
+
+  const inRange = read
+    .map((entry) => ({ entry, time: Date.parse(entry.date) }))
+    .filter(({ time }) => time >= since && time <= until)
+    .sort((a, b) => a.time - b.time)
+    .map(({ entry }) => entry);
+
+  const oldest = commits[0];
+  return { commits: inRange, truncated: hitLimit && oldest !== undefined && Date.parse(oldest.date) >= since };
+}
+
 export async function readCommits(options: {
   repoPath: string;
   since: Date;
@@ -658,18 +699,22 @@ export async function readCommits(options: {
   includeBodies: boolean;
   includeStats?: boolean;
   maxCommits: number;
+  dateField?: DateField;
 }): Promise<{ commits: Commit[]; truncated: boolean }> {
+  const byAuthorDate = options.dateField === "author";
+  const dateFormat = byAuthorDate ? "%aI" : "%cI";
+
   const fields = options.includeBodies
-    ? ["%H", "%h", "%an", "%ae", "%cI", "%s", "%b"]
-    : ["%H", "%h", "%an", "%ae", "%cI", "%s"];
+    ? ["%H", "%h", "%an", "%ae", dateFormat, "%s", "%b"]
+    : ["%H", "%h", "%an", "%ae", dateFormat, "%s"];
 
   const includeStats = options.includeStats ?? false;
   const prettyFormat = includeStats ? `format:%x1e${fields.join("%x1f")}%x1d` : `format:${fields.join("%x1f")}%x1e`;
 
   const args = [
     "log",
-    `--since=${options.since.toISOString()}`,
-    `--until=${options.until.toISOString()}`,
+    // Git filters on the committer date only, so an author date range is applied after the read.
+    ...(byAuthorDate ? [] : [`--since=${options.since.toISOString()}`, `--until=${options.until.toISOString()}`]),
     // Git applies --max-count before --reverse, so it keeps the newest commits. Ask for one extra to detect that older commits were cut.
     `--max-count=${options.maxCommits + 1}`,
     `--pretty=${prettyFormat}`,
@@ -695,6 +740,10 @@ export async function readCommits(options: {
 
   const output = await git(options.repoPath, args);
   const commits = parseGitLog(output, options.includeBodies, includeStats);
+
+  if (byAuthorDate) {
+    return limitToAuthorDates(commits, options);
+  }
 
   if (commits.length <= options.maxCommits) {
     return { commits, truncated: false };

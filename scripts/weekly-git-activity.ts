@@ -64,6 +64,9 @@ Options:
                                tags each commit with its repository. An author
                                section lists the commits of one author. The JSON
                                always lists commits by repository
+      --date-field <name>      Date that the range and the report use: committer (default)
+                               or author. Author reads the newest --max commits and
+                               filters them by author date. Overrides config dateField
       --fetch                  Run git fetch --all --prune before reading logs
       --max <number>           Maximum commits per repository. Keeps the most recent
                                commits and warns when older ones are cut.
@@ -106,6 +109,7 @@ Examples:
   npm run weekly -- --repos my-frontend-app,my-backend-api
   npm run weekly -- --days 7 --fetch
   npm run weekly -- --days 7 --stats
+  npm run weekly -- --days 7 --date-field author
   npm run weekly -- --days 7 --group-by day
   npm run weekly -- --days 7 --output "reports/{date}.md"
   npm run weekly -- --days 7 --no-prompt --copy

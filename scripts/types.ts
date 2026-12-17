@@ -53,6 +53,7 @@ export type Config = {
   allBranches?: boolean;
   attribution?: AttributionConfig;
   concurrency?: number;
+  dateField?: DateField;
   defaultAuthor?: string | string[];
   defaultDays?: number;
   excludeAuthors?: string[];
@@ -63,6 +64,8 @@ export type Config = {
   repositories: (RepoInput | ScanInput)[];
   weekStartsOn?: WeekStart;
 };
+
+export type DateField = "author" | "committer";
 
 export type DiffStats = {
   deletions: number;
@@ -168,6 +171,7 @@ export type RunOptions = {
   cli: CliFilters;
   concurrency: number;
   config: Config;
+  dateField: DateField;
   days?: number;
   fetch: boolean;
   filters: Filters;

@@ -1,8 +1,24 @@
 import { existsSync, readFileSync } from "node:fs";
 
 import { compileEmailPattern, compileModelPattern } from "./claude-attribution.ts";
-import { compileExcludePattern, errorMessage, isScanInput, normalizeRepo, WEEK_START_DAYS } from "./git-activity.ts";
-import type { AttributionConfig, AttributionDetectorConfig, Config, RepoInput, ScanInput, WeekStart } from "./types.ts";
+import {
+  compileExcludePattern,
+  DATE_FIELD_VALUES,
+  errorMessage,
+  isDateField,
+  isScanInput,
+  normalizeRepo,
+  WEEK_START_DAYS,
+} from "./git-activity.ts";
+import type {
+  AttributionConfig,
+  AttributionDetectorConfig,
+  Config,
+  DateField,
+  RepoInput,
+  ScanInput,
+  WeekStart,
+} from "./types.ts";
 
 type Report = { problems: string[]; warnings: string[] };
 
@@ -10,6 +26,7 @@ const CONFIG_KEYS: readonly (keyof Config)[] = [
   "allBranches",
   "attribution",
   "concurrency",
+  "dateField",
   "defaultAuthor",
   "defaultDays",
   "excludeAuthors",
@@ -429,6 +446,17 @@ function readWeekStart(value: unknown, report: Report): WeekStart | undefined {
   return day;
 }
 
+function readDateField(value: unknown, report: Report): DateField | undefined {
+  if (value === undefined) return undefined;
+
+  if (!isDateField(value)) {
+    report.problems.push(mustBe("dateField", `one of ${DATE_FIELD_VALUES.join(", ")}`, value));
+    return undefined;
+  }
+
+  return value;
+}
+
 function readConfig(raw: unknown, report: Report): Config | undefined {
   if (!isRecord(raw)) {
     report.problems.push(mustBe("the config root", "a JSON object", raw));
@@ -439,6 +467,7 @@ function readConfig(raw: unknown, report: Report): Config | undefined {
 
   const allBranches = readBoolean(raw, "allBranches", "", report);
   const attribution = readAttribution(raw.attribution, report);
+  const dateField = readDateField(raw.dateField, report);
   const defaultAuthor = readAuthor(raw, "defaultAuthor", "", report);
   const excludeAuthors = readExcludeList(raw, "excludeAuthors", "", report);
   const excludeSubjects = readExcludeList(raw, "excludeSubjects", "", report);
@@ -481,6 +510,7 @@ function readConfig(raw: unknown, report: Report): Config | undefined {
     ...(allBranches !== undefined ? { allBranches } : {}),
     ...(attribution !== undefined ? { attribution } : {}),
     ...(typeof concurrency === "number" ? { concurrency } : {}),
+    ...(dateField !== undefined ? { dateField } : {}),
     ...(defaultAuthor !== undefined ? { defaultAuthor } : {}),
     ...(typeof defaultDays === "number" ? { defaultDays } : {}),
     ...(excludeAuthors !== undefined ? { excludeAuthors } : {}),

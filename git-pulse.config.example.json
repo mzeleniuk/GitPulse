@@ -1,6 +1,7 @@
 {
   "allBranches": true,
   "concurrency": 4,
+  "dateField": "committer",
   "defaultAuthor": ["John Doe <john.doe@example.com>"],
   "defaultDays": 7,
   "excludeAuthors": ["\\[bot\\]"],
