@@ -18,10 +18,9 @@ const RANGE = ["--since", "2026-05-01", "--until", "2026-05-31"];
 type CliResult = { status: number | null; stderr: string; stdout: string };
 
 // Runs a script the way `npm run` does. The working directory is the project
-// root, and every call passes --config, so the user's real config file is never
-// read.
+// root, and every call passes --config, so the user's real config file is never read.
 function runCli(script: string, args: string[], extraEnv: NodeJS.ProcessEnv = {}): CliResult {
-  const { GIT_PULSE_CONFIG: _ignored, WEEKLY_GIT_CONFIG: _ignoredLegacy, ...env } = process.env;
+  const { GIT_PULSE_CONFIG: _ignored, ...env } = process.env;
 
   const result = spawnSync(process.execPath, [path.join(PROJECT_ROOT, "scripts", script), ...args], {
     cwd: PROJECT_ROOT,

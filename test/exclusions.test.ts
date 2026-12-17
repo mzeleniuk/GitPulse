@@ -26,7 +26,7 @@ const BOT: Identity = { email: "49699333+dependabot[bot]@users.noreply.github.co
 const RANGE = ["--since", "2026-05-01", "--until", "2026-05-31"];
 
 function runCli(script: string, args: string[]) {
-  const { GIT_PULSE_CONFIG: _ignored, WEEKLY_GIT_CONFIG: _ignoredLegacy, ...env } = process.env;
+  const { GIT_PULSE_CONFIG: _ignored, ...env } = process.env;
 
   const result = spawnSync(process.execPath, [path.join(PROJECT_ROOT, "scripts", script), ...args], {
     cwd: PROJECT_ROOT,

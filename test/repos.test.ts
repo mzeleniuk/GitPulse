@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, mock, test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 
 import {
   CONFIG_FILE_NAME,
@@ -138,18 +138,13 @@ test("filterRepos rejects an empty repository list", async () => {
 
 const originalEnv = {
   GIT_PULSE_CONFIG: process.env.GIT_PULSE_CONFIG,
-  WEEKLY_GIT_CONFIG: process.env.WEEKLY_GIT_CONFIG,
 };
 
 const originalCwd = process.cwd();
 
 // Runs resolveConfigPath with the given environment in an empty working
-// directory that holds the named files. Returns the path and the stderr lines.
-function resolveInTempDir(
-  files: string[],
-  env: { GIT_PULSE_CONFIG?: string; WEEKLY_GIT_CONFIG?: string } = {},
-  configArg?: string,
-) {
+// directory that holds the named files. Returns the path and the directory.
+function resolveInTempDir(files: string[], env: { GIT_PULSE_CONFIG?: string } = {}, configArg?: string) {
   const cwd = createTempDir();
 
   for (const file of files) {
@@ -161,20 +156,7 @@ function resolveInTempDir(
   }
 
   process.chdir(cwd);
-
-  const error = mock.method(console, "error", () => {});
-
-  try {
-    const resolved = resolveConfigPath(configArg);
-
-    return {
-      cwd,
-      notices: error.mock.calls.map((call) => call.arguments.join(" ")),
-      path: resolved,
-    };
-  } finally {
-    error.mock.restore();
-  }
+  return { cwd, path: resolveConfigPath(configArg) };
 }
 
 afterEach(() => {
@@ -191,34 +173,11 @@ afterEach(() => {
 
 beforeEach(() => {
   delete process.env.GIT_PULSE_CONFIG;
-  delete process.env.WEEKLY_GIT_CONFIG;
 });
 
-test("resolveConfigPath prefers the argument over both environment variables", () => {
-  const result = resolveInTempDir(
-    [CONFIG_FILE_NAME],
-    { GIT_PULSE_CONFIG: "/etc/new.json", WEEKLY_GIT_CONFIG: "/etc/old.json" },
-    "/etc/from-arg.json",
-  );
-
+test("resolveConfigPath prefers the argument over the environment variable", () => {
+  const result = resolveInTempDir([CONFIG_FILE_NAME], { GIT_PULSE_CONFIG: "/etc/new.json" }, "/etc/from-arg.json");
   assert.equal(result.path, "/etc/from-arg.json");
-  assert.deepEqual(result.notices, []);
-});
-
-test("resolveConfigPath prefers GIT_PULSE_CONFIG over WEEKLY_GIT_CONFIG and prints no notice", () => {
-  const result = resolveInTempDir([], { GIT_PULSE_CONFIG: "/etc/new.json", WEEKLY_GIT_CONFIG: "/etc/old.json" });
-
-  assert.equal(result.path, "/etc/new.json");
-  assert.deepEqual(result.notices, []);
-});
-
-test("resolveConfigPath uses WEEKLY_GIT_CONFIG and prints a deprecation notice", () => {
-  const result = resolveInTempDir([CONFIG_FILE_NAME], { WEEKLY_GIT_CONFIG: "/etc/old.json" });
-
-  assert.equal(result.path, "/etc/old.json");
-  assert.deepEqual(result.notices, [
-    "Deprecated: the WEEKLY_GIT_CONFIG environment variable is renamed to GIT_PULSE_CONFIG.",
-  ]);
 });
 
 test("resolveConfigPath prefers the environment over the file in the working directory", () => {
@@ -228,9 +187,7 @@ test("resolveConfigPath prefers the environment over the file in the working dir
 
 test("resolveConfigPath falls back to the file in the working directory", () => {
   const result = resolveInTempDir([]);
-
   assert.equal(result.path, path.join(result.cwd, CONFIG_FILE_NAME));
-  assert.deepEqual(result.notices, []);
 });
 
 test("resolveConfigPath expands ~ in the argument", () => {

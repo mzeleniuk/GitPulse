@@ -54,7 +54,7 @@ function scripted(answers: string[]): { asked: string[]; ask: (question: string)
 }
 
 function runInit(args: string[], input: string, extraEnv: NodeJS.ProcessEnv = {}) {
-  const { GIT_PULSE_CONFIG: _ignored, WEEKLY_GIT_CONFIG: _ignoredLegacy, ...env } = process.env;
+  const { GIT_PULSE_CONFIG: _ignored, ...env } = process.env;
 
   const result = spawnSync(process.execPath, [path.join(PROJECT_ROOT, "scripts", "init.ts"), ...args], {
     cwd: createTempDir(),

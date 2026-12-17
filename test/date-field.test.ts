@@ -184,7 +184,7 @@ describe("--date-field on the command line", () => {
   let configAuthorPath: string;
 
   function weekly(args: string[]): { payload: Payload; status: number | null; stderr: string } {
-    const { GIT_PULSE_CONFIG: _ignored, WEEKLY_GIT_CONFIG: _ignoredLegacy, ...env } = process.env;
+    const { GIT_PULSE_CONFIG: _ignored, ...env } = process.env;
 
     const result = spawnSync(
       process.execPath,

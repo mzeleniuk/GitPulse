@@ -29,8 +29,7 @@ Both scripts use the first match in this list:
 
 1. The `--config <path>` option.
 2. The `GIT_PULSE_CONFIG` environment variable.
-3. The `WEEKLY_GIT_CONFIG` environment variable. It is deprecated. A script that uses it prints a notice to stderr. To migrate, rename the variable to `GIT_PULSE_CONFIG`.
-4. `./git-pulse.config.json` in the working directory.
+3. `./git-pulse.config.json` in the working directory.
 
 A leading `~` in a path expands to your home directory.
 

@@ -32,9 +32,7 @@ export function normalizeRepo(repo: RepoInput): Repo {
   };
 }
 
-// The lookup order is --config, GIT_PULSE_CONFIG, WEEKLY_GIT_CONFIG, then
-// ./git-pulse.config.json. WEEKLY_GIT_CONFIG is deprecated and prints a
-// one-line notice to stderr.
+// The lookup order is --config, GIT_PULSE_CONFIG, then ./git-pulse.config.json.
 export function resolveConfigPath(configArg?: string): string {
   if (configArg) {
     return expandPath(configArg);
@@ -42,11 +40,6 @@ export function resolveConfigPath(configArg?: string): string {
 
   if (process.env.GIT_PULSE_CONFIG) {
     return expandPath(process.env.GIT_PULSE_CONFIG);
-  }
-
-  if (process.env.WEEKLY_GIT_CONFIG) {
-    console.error("Deprecated: the WEEKLY_GIT_CONFIG environment variable is renamed to GIT_PULSE_CONFIG.");
-    return expandPath(process.env.WEEKLY_GIT_CONFIG);
   }
 
   return expandPath(`./${CONFIG_FILE_NAME}`);
