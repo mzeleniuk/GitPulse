@@ -8,11 +8,11 @@ import { validateConfig } from "../scripts/config.ts";
 import {
   excludeCommits,
   excludedMessage,
-  normalizeRepo,
   resolveExclusions,
   stripTrailers,
   withoutTrailers,
-} from "../scripts/git-activity.ts";
+} from "../scripts/filters.ts";
+import { normalizeRepo } from "../scripts/repo-discovery.ts";
 import type { AttributionPayload, Payload } from "../scripts/types.ts";
 import { makeCommit } from "./helpers/fixtures.ts";
 import { commit, createTempDir, type Identity, initRepo } from "./helpers/git-repo.ts";

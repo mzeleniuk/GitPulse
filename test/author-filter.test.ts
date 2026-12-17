@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { normalizeAuthorFilter, resolveCliAuthor } from "../scripts/git-activity.ts";
+import { normalizeAuthorFilter, resolveCliAuthor } from "../scripts/filters.ts";
 
 test("a string is trimmed and kept as a regex", () => {
   assert.equal(normalizeAuthorFilter("  me@example.com|My Name  "), "me@example.com|My Name");

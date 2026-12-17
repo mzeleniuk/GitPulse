@@ -4,7 +4,7 @@ import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from 
 import path from "node:path";
 import { before, describe, test } from "node:test";
 
-import { formatLocalDate } from "../scripts/git-activity.ts";
+import { formatLocalDate } from "../scripts/dates.ts";
 import type { AttributionPayload, Payload } from "../scripts/types.ts";
 import { commit, createTempDir, type Identity, initRepo, runGit } from "./helpers/git-repo.ts";
 

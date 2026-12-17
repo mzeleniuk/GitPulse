@@ -5,8 +5,15 @@ import { parseArgs } from "node:util";
 
 import { runCli } from "./cli-common.ts";
 import { validateConfig } from "./config.ts";
-import { DEFAULT_SCAN_DEPTH, expandPath, expandRepos, git, resolveConfigPath } from "./git-activity.ts";
+import { git } from "./git.ts";
+import { DEFAULT_SCAN_DEPTH, expandRepos, resolveConfigPath } from "./repo-discovery.ts";
+import { expandPath } from "./utils.ts";
 import type { Config, Repo, ScanInput } from "./types.ts";
+
+export type Prompter = {
+  ask: (question: string) => Promise<string>;
+  close: () => void;
+};
 
 function showHelp() {
   console.log(`
@@ -29,11 +36,6 @@ Examples:
   npm run init -- --force
 `);
 }
-
-export type Prompter = {
-  ask: (question: string) => Promise<string>;
-  close: () => void;
-};
 
 // Reads one line per question. The lines come from an iterator that starts
 // buffering at once, so answers that arrive together on a pipe are not lost

@@ -1,31 +1,25 @@
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 
+import { assertRangeOrder, parseDate, resolveDateField, resolvePeriod } from "./dates.ts";
 import {
-  assertRangeOrder,
-  errorMessage,
   excludeCommits,
-  fetchRepo,
-  getRemoteUrl,
-  getRepoRoot,
-  parseConcurrency,
-  parseDate,
-  parseMaxCommits,
-  resolvePeriod,
-  readCommits,
   resolveCliAuthor,
   resolveCliToggle,
-  resolveDateField,
   resolveExclusions,
   resolveFilters,
   resolveRedactEmails,
-  resolveRequestedRepoSet,
-  truncationMessage,
-} from "./git-activity.ts";
+} from "./filters.ts";
+import { fetchRepo, getRemoteUrl, getRepoRoot, readCommits, truncationMessage } from "./git.ts";
+import { resolveRequestedRepoSet } from "./repo-discovery.ts";
 import { commitUrlBuilder } from "./remote-url.ts";
-import type { Config, Filters, Repo, RepoCommits, RunOptions } from "./types.ts";
+import { errorMessage } from "./utils.ts";
+import type { Config, Filters, GroupBy, Repo, RepoCommits, RunOptions } from "./types.ts";
 
-export const REPO_FAILURE_EXIT_CODE = 2;
+type CommonValues = ReturnType<typeof parseArgs<{ allowNegative: true; options: typeof commonOptions }>>["values"];
+
 export const DEFAULT_CONCURRENCY = 4;
+export const GROUP_BY_VALUES: readonly GroupBy[] = ["repo", "day", "author"];
+export const REPO_FAILURE_EXIT_CODE = 2;
 
 // Options that both CLI scripts accept. Each script spreads this object into
 // its own parseArgs call, which must also set allowNegative.
@@ -85,7 +79,41 @@ export const commonOptions = {
   },
 } as const satisfies ParseArgsOptionsConfig;
 
-type CommonValues = ReturnType<typeof parseArgs<{ allowNegative: true; options: typeof commonOptions }>>["values"];
+export function parseMaxCommits(value: string | undefined, defaultValue: number): number {
+  if (value === undefined) return defaultValue;
+
+  const maxCommits = Number(value);
+
+  if (!/^\d+$/.test(value.trim()) || maxCommits < 1) {
+    throw new Error(`Invalid --max value: ${value}. Use a positive integer.`);
+  }
+
+  return maxCommits;
+}
+
+export function parseConcurrency(value: string | undefined, defaultValue: number): number {
+  if (value === undefined) return defaultValue;
+
+  const concurrency = Number(value);
+
+  if (!/^\d+$/.test(value.trim()) || concurrency < 1) {
+    throw new Error(`Invalid --concurrency value: ${value}. Use a positive integer.`);
+  }
+
+  return concurrency;
+}
+
+export function parseGroupBy(value: string | undefined): GroupBy {
+  if (value === undefined) return "repo";
+
+  const groupBy = GROUP_BY_VALUES.find((candidate) => candidate === value);
+
+  if (groupBy === undefined) {
+    throw new Error(`Invalid --group-by value: ${value}. Use ${GROUP_BY_VALUES.join(", ")}.`);
+  }
+
+  return groupBy;
+}
 
 // --period picks the whole range, so it fails next to any other option that
 // picks the range. The message names only the options the user passed.

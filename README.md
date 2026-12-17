@@ -652,18 +652,23 @@ GitHub Actions runs the typecheck, lint, format check and tests on every push to
 
 ## Files
 
-| File                             | Contents                                                                                                                                             |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scripts/weekly-git-activity.ts` | The weekly report.                                                                                                                                   |
-| `scripts/claude-monthly.ts`      | The AI attribution report.                                                                                                                           |
-| `scripts/cli-common.ts`          | Options, option resolution and the per-repository loop that both reports share.                                                                      |
-| `scripts/git-activity.ts`        | The `git` wrapper, `readCommits()`, `parseGitLog()`, author filters, date parsing, config path lookup, repository discovery and the LLM instruction. |
-| `scripts/report-output.ts`       | Output path, report file and clipboard copy for the weekly report.                                                                                   |
-| `scripts/config.ts`              | Config loading and validation.                                                                                                                       |
-| `scripts/init.ts`                | `npm run init`. Prompts, repository listing and config writing.                                                                                      |
-| `scripts/claude-attribution.ts`  | Attribution detectors, line matching and aggregation.                                                                                                |
-| `scripts/remote-url.ts`          | Credential removal from remote URLs and commit links.                                                                                                |
-| `scripts/types.ts`               | Shared types.                                                                                                                                        |
+| File                             | Contents                                                                        |
+| -------------------------------- | ------------------------------------------------------------------------------- |
+| `scripts/weekly-git-activity.ts` | The weekly report.                                                              |
+| `scripts/claude-monthly.ts`      | The AI attribution report.                                                      |
+| `scripts/cli-common.ts`          | Options, option resolution and the per-repository loop that both reports share. |
+| `scripts/git.ts`                 | The `git` wrapper, `readCommits()`, `parseGitLog()` and diff statistics.        |
+| `scripts/filters.ts`             | Author filters, exclusions, email redaction and trailer removal.                |
+| `scripts/dates.ts`               | Date, month and period parsing, and local date formats.                         |
+| `scripts/repo-discovery.ts`      | Config path lookup, repository normalization and repository discovery.          |
+| `scripts/prompt.ts`              | The LLM instruction and the code fence for commit text.                         |
+| `scripts/utils.ts`               | Error message and path helpers.                                                 |
+| `scripts/report-output.ts`       | Output path, report file and clipboard copy for the weekly report.              |
+| `scripts/config.ts`              | Config loading and validation.                                                  |
+| `scripts/init.ts`                | `npm run init`. Prompts, repository listing and config writing.                 |
+| `scripts/claude-attribution.ts`  | Attribution detectors, line matching and aggregation.                           |
+| `scripts/remote-url.ts`          | Credential removal from remote URLs and commit links.                           |
+| `scripts/types.ts`               | Shared types.                                                                   |
 
 ## License
 

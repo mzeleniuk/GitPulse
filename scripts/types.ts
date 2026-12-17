@@ -1,3 +1,5 @@
+import type { DATE_FIELD_VALUES, PERIODS, WEEK_START_DAYS } from "./dates.ts";
+
 export type Attribution = {
   model: string;
   tool: string;
@@ -6,6 +8,12 @@ export type Attribution = {
 export type AttributionConfig = {
   detectors?: AttributionDetectorConfig[];
   modelAliases?: Record<string, string>;
+};
+
+export type AttributionDetector = {
+  emailPattern: RegExp;
+  modelPattern?: RegExp;
+  name: string;
 };
 
 export type AttributionDetectorConfig = {
@@ -20,6 +28,11 @@ export type AttributionPayload = {
   range: { since: string; until: string };
   repositories: RepoAttributionResult[];
   totals: RepoAttributionStats;
+};
+
+export type AttributionRules = {
+  detectors: AttributionDetector[];
+  modelAliases: Map<string, string>;
 };
 
 export type AuthorAttributionStat = {
@@ -65,7 +78,7 @@ export type Config = {
   weekStartsOn?: WeekStart;
 };
 
-export type DateField = "author" | "committer";
+export type DateField = (typeof DATE_FIELD_VALUES)[number];
 
 export type DiffStats = {
   deletions: number;
@@ -95,7 +108,7 @@ export type Payload = {
   totals: { commits: number; repositories: number; stats?: DiffStats };
 };
 
-export type Period = "last-month" | "last-week" | "this-month" | "this-week" | "today" | "yesterday";
+export type Period = (typeof PERIODS)[number];
 
 export type Repo = RepoOptions & {
   name: string;
@@ -194,4 +207,4 @@ export type ToolAttributionStat = {
   tool: string;
 };
 
-export type WeekStart = "friday" | "monday" | "saturday" | "sunday" | "thursday" | "tuesday" | "wednesday";
+export type WeekStart = keyof typeof WEEK_START_DAYS;

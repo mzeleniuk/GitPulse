@@ -1,15 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 
 import { compileEmailPattern, compileModelPattern } from "./claude-attribution.ts";
-import {
-  compileExcludePattern,
-  DATE_FIELD_VALUES,
-  errorMessage,
-  isDateField,
-  isScanInput,
-  normalizeRepo,
-  WEEK_START_DAYS,
-} from "./git-activity.ts";
+import { DATE_FIELD_VALUES, isDateField, WEEK_START_DAYS } from "./dates.ts";
+import { compileExcludePattern } from "./filters.ts";
+import { isScanInput, normalizeRepo } from "./repo-discovery.ts";
+import { errorMessage } from "./utils.ts";
 import type {
   AttributionConfig,
   AttributionDetectorConfig,
@@ -41,6 +36,7 @@ const CONFIG_KEYS: readonly (keyof Config)[] = [
 const ATTRIBUTION_KEYS = ["detectors", "modelAliases"];
 const DETECTOR_KEYS = ["emailPattern", "modelPattern", "name"];
 const SCAN_KEYS = ["depth", "exclude", "scan"];
+
 const REPO_KEYS = [
   "allBranches",
   "author",

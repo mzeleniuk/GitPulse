@@ -7,7 +7,8 @@ import { parseArgs } from "node:util";
 
 import { commonOptions, resolveRunOptions } from "../scripts/cli-common.ts";
 import { validateConfig } from "../scripts/config.ts";
-import { readCommits, resolveDateField } from "../scripts/git-activity.ts";
+import { resolveDateField } from "../scripts/dates.ts";
+import { readCommits } from "../scripts/git.ts";
 import type { Commit, Config, Payload } from "../scripts/types.ts";
 import { commit, createTempDir, initRepo } from "./helpers/git-repo.ts";
 

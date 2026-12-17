@@ -3,7 +3,7 @@ import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { discoverRepoPaths, expandRepos, filterRepos } from "../scripts/git-activity.ts";
+import { discoverRepoPaths, expandRepos, filterRepos } from "../scripts/repo-discovery.ts";
 import { createTempDir, runGit } from "./helpers/git-repo.ts";
 
 function makeRepo(parent: string, ...segments: string[]): string {

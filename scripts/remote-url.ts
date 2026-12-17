@@ -1,4 +1,26 @@
+type RemoteLocation = { host: string; path: string };
+type KnownRepo = { commitPath: string; webUrl: string };
+
+type KnownHost = {
+  commitPath: string;
+  host: string;
+  // Maps the path of the remote to the path of the repository on the web host,
+  // or returns undefined when the remote path has the wrong shape.
+  webPath: (remotePath: string) => string | undefined;
+};
+
+const REMOTE_PROTOCOLS = new Set(["http:", "https:", "ssh:", "git+ssh:", "git:"]);
 const SSH_PROTOCOLS = new Set(["ssh:", "git+ssh:"]);
+
+// An SCP style remote, such as git@github.com:org/repo.git. A value with
+// "://" after the colon is a URL, and a local path has no host before a colon.
+const SCP_REMOTE = /^(?:[^@/\s]+@)?([^:/\s]+):(?!\/\/)(.+)$/;
+
+// An Azure DevOps HTTPS path is org/project/_git/repo, and the project may be
+// left out. An SSH path is v3/org/project/repo.
+const AZURE_HTTPS_PATH = /^[^/]+\/(?:[^/]+\/)?_git\/[^/]+$/;
+
+const AZURE_SSH_PATH = /^v3\/([^/]+)\/([^/]+)\/([^/]+)$/;
 
 // Removes credentials embedded in a remote URL, such as the token in
 // https://user:ghp_xxx@github.com/org/repo.git. The user name of an ssh://
@@ -26,29 +48,6 @@ export function sanitizeRemoteUrl(url: string): string {
 
   return parsed.toString();
 }
-
-type RemoteLocation = { host: string; path: string };
-
-type KnownRepo = { commitPath: string; webUrl: string };
-
-const REMOTE_PROTOCOLS = new Set(["http:", "https:", "ssh:", "git+ssh:", "git:"]);
-
-// An SCP style remote, such as git@github.com:org/repo.git. A value with
-// "://" after the colon is a URL, and a local path has no host before a colon.
-const SCP_REMOTE = /^(?:[^@/\s]+@)?([^:/\s]+):(?!\/\/)(.+)$/;
-
-type KnownHost = {
-  commitPath: string;
-  host: string;
-  // Maps the path of the remote to the path of the repository on the web host,
-  // or returns undefined when the remote path has the wrong shape.
-  webPath: (remotePath: string) => string | undefined;
-};
-
-// An Azure DevOps HTTPS path is org/project/_git/repo, and the project may be
-// left out. An SSH path is v3/org/project/repo.
-const AZURE_HTTPS_PATH = /^[^/]+\/(?:[^/]+\/)?_git\/[^/]+$/;
-const AZURE_SSH_PATH = /^v3\/([^/]+)\/([^/]+)\/([^/]+)$/;
 
 const sameWebPath = (remotePath: string): string => remotePath;
 

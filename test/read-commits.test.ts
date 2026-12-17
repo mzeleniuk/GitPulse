@@ -3,7 +3,8 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { before, describe, test } from "node:test";
 
-import { normalizeAuthorFilter, readCommits, resolveCliAuthor } from "../scripts/git-activity.ts";
+import { normalizeAuthorFilter, resolveCliAuthor } from "../scripts/filters.ts";
+import { readCommits } from "../scripts/git.ts";
 import type { Commit } from "../scripts/types.ts";
 import { commit, type Identity, initRepo, merge, runGit } from "./helpers/git-repo.ts";
 

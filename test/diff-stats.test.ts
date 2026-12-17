@@ -13,7 +13,7 @@ import {
   RECORD_SEP,
   STATS_SEP,
   sumDiffStats,
-} from "../scripts/git-activity.ts";
+} from "../scripts/git.ts";
 import { toMarkdown } from "../scripts/weekly-git-activity.ts";
 import type { Payload, RepoResult } from "../scripts/types.ts";
 import { makeCommit } from "./helpers/fixtures.ts";

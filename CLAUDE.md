@@ -4,19 +4,24 @@ GitPulse is a TypeScript CLI. It reads a JSON config that lists local Git reposi
 
 ## File map
 
-| File                             | Contents                                                                                      |
-| -------------------------------- | --------------------------------------------------------------------------------------------- |
-| `scripts/weekly-git-activity.ts` | `npm run weekly`. Commits per repository as Markdown or JSON, plus an LLM prompt.             |
-| `scripts/claude-monthly.ts`      | `npm run claude-monthly`. AI attribution counts as text or JSON, with totals.                 |
-| `scripts/cli-common.ts`          | Shared options, option resolution and the per-repository loop.                                |
-| `scripts/git-activity.ts`        | The `git()` wrapper, `readCommits()`, `parseGitLog()`, author filters, dates, `scan` entries. |
-| `scripts/report-output.ts`       | `--output` path and file, `--copy` clipboard tools. Weekly report only.                       |
-| `scripts/config.ts`              | Config loading and validation.                                                                |
-| `scripts/init.ts`                | `npm run init`. Prompts for scan directories and writes the config.                           |
-| `scripts/claude-attribution.ts`  | `parseAttribution()`, the detectors and the two `aggregate...AttributionStats()` functions.   |
-| `scripts/remote-url.ts`          | Credential removal from remote URLs and commit links.                                         |
-| `scripts/types.ts`               | Shared types. Keys are sorted alphabetically.                                                 |
-| `test/`                          | `node:test` suites. `test/helpers/` builds temporary Git repositories.                        |
+| File                             | Contents                                                                                     |
+| -------------------------------- | -------------------------------------------------------------------------------------------- |
+| `scripts/weekly-git-activity.ts` | `npm run weekly`. Commits per repository as Markdown or JSON, plus an LLM prompt.            |
+| `scripts/claude-monthly.ts`      | `npm run claude-monthly`. AI attribution counts as text or JSON, with totals.                |
+| `scripts/cli-common.ts`          | Shared options, option parsing and resolution, and the per-repository loop.                  |
+| `scripts/git.ts`                 | The `git()` wrapper, `readCommits()`, `parseGitLog()`, diff statistics, the truncation note. |
+| `scripts/filters.ts`             | Author filters, exclusions, email redaction and trailer removal.                             |
+| `scripts/dates.ts`               | Date, month and period parsing, local date formats, the `--date-field` value.                |
+| `scripts/repo-discovery.ts`      | Config path lookup, repository normalization and `scan` entries.                             |
+| `scripts/prompt.ts`              | The LLM instruction, `--prompt-file` and the code fence for commit text.                     |
+| `scripts/utils.ts`               | `errorMessage()` and `expandPath()`.                                                         |
+| `scripts/report-output.ts`       | `--output` path and file, `--copy` clipboard tools. Weekly report only.                      |
+| `scripts/config.ts`              | Config loading and validation.                                                               |
+| `scripts/init.ts`                | `npm run init`. Prompts for scan directories and writes the config.                          |
+| `scripts/claude-attribution.ts`  | `parseAttribution()`, the detectors and the two `aggregate...AttributionStats()` functions.  |
+| `scripts/remote-url.ts`          | Credential removal from remote URLs and commit links.                                        |
+| `scripts/types.ts`               | Shared types. Keys are sorted alphabetically.                                                |
+| `test/`                          | `node:test` suites. `test/helpers/` builds temporary Git repositories.                       |
 
 ## Commands
 

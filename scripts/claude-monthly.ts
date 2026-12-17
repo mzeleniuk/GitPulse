@@ -7,15 +7,10 @@ import {
 } from "./claude-attribution.ts";
 import { collectRepoCommits, commonOptions, resolveRunOptions, runCli, setExitCodeForFailures } from "./cli-common.ts";
 import { loadConfig } from "./config.ts";
-import {
-  excludedMessage,
-  filterRepos,
-  formatLocalDateTime,
-  parseMonth,
-  redactFilters,
-  resolveConfigPath,
-  truncationMessage,
-} from "./git-activity.ts";
+import { formatLocalDateTime, parseMonth } from "./dates.ts";
+import { excludedMessage, redactFilters } from "./filters.ts";
+import { truncationMessage } from "./git.ts";
+import { filterRepos, resolveConfigPath } from "./repo-discovery.ts";
 import type { AttributionPayload, RepoAttributionResult, RepoAttributionStats } from "./types.ts";
 
 function showHelp() {

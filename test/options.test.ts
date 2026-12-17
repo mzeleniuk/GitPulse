@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  parseGroupBy,
-  parseMaxCommits,
-  resolveCliToggle,
-  resolveFilters,
-  truncationMessage,
-} from "../scripts/git-activity.ts";
+import { parseGroupBy, parseMaxCommits } from "../scripts/cli-common.ts";
+import { resolveCliToggle, resolveFilters } from "../scripts/filters.ts";
+import { truncationMessage } from "../scripts/git.ts";
 import type { Config, Repo } from "../scripts/types.ts";
 
 const NO_CLI = {

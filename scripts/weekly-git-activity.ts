@@ -1,28 +1,24 @@
 import { parseArgs } from "node:util";
 
-import { collectRepoCommits, commonOptions, resolveRunOptions, runCli, setExitCodeForFailures } from "./cli-common.ts";
-import { loadConfig } from "./config.ts";
 import {
-  commitsDiffStats,
-  DAY_MS,
-  excludedMessage,
-  fenceCodeBlock,
-  filterRepos,
-  formatDiffStats,
-  formatLocalDate,
-  formatLocalDateTime,
-  LLM_INSTRUCTION,
+  collectRepoCommits,
+  commonOptions,
   parseGroupBy,
-  redactCommit,
-  redactFilters,
-  resolveConfigPath,
-  resolveInstruction,
-  sumDiffStats,
-  truncationMessage,
-  withoutTrailers,
-} from "./git-activity.ts";
+  resolveRunOptions,
+  runCli,
+  setExitCodeForFailures,
+} from "./cli-common.ts";
+import { loadConfig } from "./config.ts";
+import { DAY_MS, formatLocalDate, formatLocalDateTime } from "./dates.ts";
+import { excludedMessage, redactCommit, redactFilters, withoutTrailers } from "./filters.ts";
+import { commitsDiffStats, formatDiffStats, sumDiffStats, truncationMessage } from "./git.ts";
+import { fenceCodeBlock, LLM_INSTRUCTION, resolveInstruction } from "./prompt.ts";
+import { filterRepos, resolveConfigPath } from "./repo-discovery.ts";
 import { deliverReport, resolveOutputPath } from "./report-output.ts";
 import type { Commit, Filters, GroupBy, Payload, RepoResult } from "./types.ts";
+
+type LineLayout = { author: boolean; date?: string; repo?: string };
+type TaggedCommit = { commit: Commit; repo: string };
 
 function showHelp() {
   console.log(`
@@ -133,9 +129,6 @@ function describeFilters(filters: Filters): string {
 function sameFilters(a: Filters, b: Filters): boolean {
   return a.allBranches === b.allBranches && a.includeMergeCommits === b.includeMergeCommits && a.author === b.author;
 }
-
-type LineLayout = { author: boolean; date?: string; repo?: string };
-type TaggedCommit = { commit: Commit; repo: string };
 
 function pluralize(count: number, singular: string, plural = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : plural}`;

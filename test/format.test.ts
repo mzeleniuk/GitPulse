@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { formatReport } from "../scripts/claude-monthly.ts";
-import { formatLocalDate, LLM_INSTRUCTION } from "../scripts/git-activity.ts";
+import { formatLocalDate } from "../scripts/dates.ts";
+import { LLM_INSTRUCTION } from "../scripts/prompt.ts";
 import { toMarkdown } from "../scripts/weekly-git-activity.ts";
 import type { GroupBy, Payload, RepoResult } from "../scripts/types.ts";
 import { makeCommit } from "./helpers/fixtures.ts";

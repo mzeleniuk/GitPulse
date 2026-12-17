@@ -2,7 +2,8 @@ import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { errorMessage, expandPath, formatLocalDate } from "./git-activity.ts";
+import { formatLocalDate } from "./dates.ts";
+import { errorMessage, expandPath } from "./utils.ts";
 
 export type ClipboardCommand = {
   args: string[];

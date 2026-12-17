@@ -14,7 +14,7 @@ import {
   runCli,
   setExitCodeForFailures,
 } from "../scripts/cli-common.ts";
-import { truncationMessage } from "../scripts/git-activity.ts";
+import { truncationMessage } from "../scripts/git.ts";
 import type { Config, Repo, RepoCommits } from "../scripts/types.ts";
 import { commit, createTempDir, type Identity, initRepo, runGit } from "./helpers/git-repo.ts";
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { FIELD_SEP, parseGitLog, RECORD_SEP } from "../scripts/git-activity.ts";
+import { FIELD_SEP, parseGitLog, RECORD_SEP } from "../scripts/git.ts";
 
 function record(...fields: string[]): string {
   return `${fields.join(FIELD_SEP)}${RECORD_SEP}`;

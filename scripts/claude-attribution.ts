@@ -1,21 +1,12 @@
 import type {
   Attribution,
   AttributionConfig,
+  AttributionDetector,
   AttributionDetectorConfig,
+  AttributionRules,
   Commit,
   RepoAttributionStats,
 } from "./types.ts";
-
-export type AttributionDetector = {
-  emailPattern: RegExp;
-  modelPattern?: RegExp;
-  name: string;
-};
-
-export type AttributionRules = {
-  detectors: AttributionDetector[];
-  modelAliases: Map<string, string>;
-};
 
 // Claude Code adds this trailer. Add the detector of another tool only after you
 // check that tool's documentation. Users add them in the config instead.

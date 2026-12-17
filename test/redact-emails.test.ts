@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { aggregateRepoAttributionStats } from "../scripts/claude-attribution.ts";
-import { redactCommit, redactFilters, resolveRedactEmails } from "../scripts/git-activity.ts";
+import { redactCommit, redactFilters, resolveRedactEmails } from "../scripts/filters.ts";
 import type { Commit } from "../scripts/types.ts";
 
 function commit(authorName: string, authorEmail: string, body?: string) {

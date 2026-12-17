@@ -6,12 +6,12 @@ import { afterEach, beforeEach, mock, test } from "node:test";
 
 import {
   CONFIG_FILE_NAME,
-  expandPath,
   filterRepos,
   normalizeRepo,
   resolveConfigPath,
   resolveRequestedRepoSet,
-} from "../scripts/git-activity.ts";
+} from "../scripts/repo-discovery.ts";
+import { expandPath } from "../scripts/utils.ts";
 import type { Config } from "../scripts/types.ts";
 import { createTempDir } from "./helpers/git-repo.ts";
 
