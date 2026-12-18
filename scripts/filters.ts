@@ -69,9 +69,9 @@ export function resolveFilters(options: { cli: CliFilters; config: Config; repo?
   };
 }
 
-// Precedence: CLI flag, then config. --no-emails sets the CLI value to true and --emails sets it to false, so false must count as set.
-export function resolveRedactEmails(cli: boolean | undefined, config: Config): boolean {
-  return cli ?? config.redactEmails ?? false;
+// Precedence: CLI flag, config, then the default of the script. --no-emails sets the CLI value to true and --emails sets it to false, so false must count as set.
+export function resolveRedactEmails(cli: boolean | undefined, config: Config, defaultValue = false): boolean {
+  return cli ?? config.redactEmails ?? defaultValue;
 }
 
 // Removes the author email and any bracketed address in the body, such as a

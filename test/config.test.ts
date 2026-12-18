@@ -89,6 +89,7 @@ test("validateConfig accepts every documented key", () => {
     includeMergeCommits: true,
     prompt: "Write a short status update.",
     redactEmails: true,
+    summaryModel: "claude-opus-5-5",
     repositories: [
       "~/code/app",
       {
@@ -207,6 +208,30 @@ test("validateConfig names prompt when it is not a non-empty string", () => {
       `Invalid config file ${CONFIG_PATH}\n  - prompt must be a non-empty string, got ${got}`,
     );
   }
+});
+
+test("validateConfig names summaryModel when it is not a non-empty string", () => {
+  for (const [value, got] of [
+    ["", `""`],
+    ["  ", `"  "`],
+    [7, "7"],
+    [null, "null"],
+  ] as const) {
+    assert.equal(
+      failure({ repositories: ["/srv/app"], summaryModel: value }),
+      `Invalid config file ${CONFIG_PATH}\n  - summaryModel must be a non-empty model name, got ${got}`,
+    );
+  }
+});
+
+test("validateConfig trims summaryModel", () => {
+  const { config, warnings } = validateConfig(
+    { repositories: ["/srv/app"], summaryModel: " claude-haiku-5-5 " },
+    CONFIG_PATH,
+  );
+
+  assert.equal(config.summaryModel, "claude-haiku-5-5");
+  assert.deepEqual(warnings, []);
 });
 
 test("validateConfig accepts a fractional defaultDays above 1", () => {

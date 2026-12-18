@@ -108,12 +108,16 @@ export async function copyToClipboard(
 
 // Sends the report where the options say. Without --output it goes to stdout.
 // --copy adds a copy to the clipboard. Messages go to stderr, so stdout holds
-// only the report.
-export async function deliverReport(report: string, options: { copy: boolean; outputPath?: string }): Promise<void> {
+// only the report. Set printed when the report is already on stdout, as a
+// streamed summary is.
+export async function deliverReport(
+  report: string,
+  options: { copy: boolean; outputPath?: string; printed?: boolean },
+): Promise<void> {
   if (options.outputPath !== undefined) {
     writeReportFile(options.outputPath, report);
     console.error(`Wrote the report to ${options.outputPath}`);
-  } else {
+  } else if (!options.printed) {
     console.log(report);
   }
 

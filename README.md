@@ -1,12 +1,13 @@
 # GitPulse
 
-GitPulse is a TypeScript command line tool that reads a JSON config listing local Git repositories, or directories to scan for them, and runs `git log` in each one. It has two reports. `npm run weekly` lists commits per repository as Markdown or JSON, with a suggested instruction for an LLM. It can write the report to a file or copy it to the clipboard. `npm run claude-monthly` counts the commits whose message has a `Co-Authored-By` line from an AI tool, per repository, tool, model and author, and in total across the repositories. Claude is built in, and the config adds other tools. It prints text or JSON.
+GitPulse is a TypeScript command line tool that reads a JSON config listing local Git repositories, or directories to scan for them, and runs `git log` in each one. It has two reports. `npm run weekly` lists commits per repository as Markdown or JSON, with a suggested instruction for an LLM. It can write the report to a file, copy it to the clipboard or send it to the Claude API for a summary. `npm run claude-monthly` counts the commits whose message has a `Co-Authored-By` line from an AI tool, per repository, tool, model and author, and in total across the repositories. Claude is built in, and the config adds other tools. It prints text or JSON.
 
 ## Requirements
 
 - Node.js 24.15.0 or later. The exact version in `.nvmrc` is `v24.15.0`.
 - Git on your `PATH`.
-- npm, to install the dev dependencies. GitPulse has no runtime dependencies.
+- npm, to install the dependencies. The only runtime dependency is `@anthropic-ai/sdk`, which `--summarize` uses. Without `--summarize` and `--fetch`, GitPulse makes no network request.
+- For `--summarize` only: a Claude API key in the `ANTHROPIC_API_KEY` environment variable.
 
 ## Install
 
@@ -64,21 +65,22 @@ A leading `~` in a path expands to your home directory.
 
 ### Top-level keys
 
-| Key                   | Type               | Default          | Meaning                                                                                                                               |
-| --------------------- | ------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `repositories`        | array              | none, required   | Repositories to report on. Each entry is a path string, a repository object or a scan object, see below.                              |
-| `allBranches`         | boolean            | `true`           | Read local and remote branches. `false` reads only the current branch.                                                                |
-| `includeMergeCommits` | boolean            | `false`          | Include merge commits.                                                                                                                |
-| `defaultAuthor`       | string or string[] | no author filter | Author filter. A string is a regular expression. Each array entry is matched literally. See author filter.                            |
-| `concurrency`         | number, 1 or more  | `4`              | Repositories to read at the same time. `--concurrency` overrides it. See fetch and commit limit.                                      |
-| `dateField`           | string             | `"committer"`    | Date that the range and the reports use: `"committer"` or `"author"`. `--date-field` overrides it. See author date or committer date. |
-| `defaultDays`         | number, 1 or more  | `7`              | Trailing days for `npm run weekly` when you pass neither `--days` nor `--since`.                                                      |
-| `weekStartsOn`        | string             | `"monday"`       | First day of the week for `--period this-week` and `last-week`, a lower case day name. See dates.                                     |
-| `excludeAuthors`      | string[]           | none             | Regular expressions. A commit whose `Name <email>` matches one is left out of both reports. See exclude commits.                      |
-| `excludeSubjects`     | string[]           | none             | Regular expressions. A commit whose subject matches one is left out of both reports. See exclude commits.                             |
-| `redactEmails`        | boolean            | `false`          | Omit author emails from both reports. See omit author emails.                                                                         |
-| `prompt`              | string             | Built-in text    | Replaces the suggested LLM instruction in the weekly Markdown. See prompt.                                                            |
-| `attribution`         | object             | Claude only      | Rules for the attribution report: `detectors` and `modelAliases`. See detectors and model aliases.                                    |
+| Key                   | Type               | Default               | Meaning                                                                                                                               |
+| --------------------- | ------------------ | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `repositories`        | array              | none, required        | Repositories to report on. Each entry is a path string, a repository object or a scan object, see below.                              |
+| `allBranches`         | boolean            | `true`                | Read local and remote branches. `false` reads only the current branch.                                                                |
+| `includeMergeCommits` | boolean            | `false`               | Include merge commits.                                                                                                                |
+| `defaultAuthor`       | string or string[] | no author filter      | Author filter. A string is a regular expression. Each array entry is matched literally. See author filter.                            |
+| `concurrency`         | number, 1 or more  | `4`                   | Repositories to read at the same time. `--concurrency` overrides it. See fetch and commit limit.                                      |
+| `dateField`           | string             | `"committer"`         | Date that the range and the reports use: `"committer"` or `"author"`. `--date-field` overrides it. See author date or committer date. |
+| `defaultDays`         | number, 1 or more  | `7`                   | Trailing days for `npm run weekly` when you pass neither `--days` nor `--since`.                                                      |
+| `weekStartsOn`        | string             | `"monday"`            | First day of the week for `--period this-week` and `last-week`, a lower case day name. See dates.                                     |
+| `excludeAuthors`      | string[]           | none                  | Regular expressions. A commit whose `Name <email>` matches one is left out of both reports. See exclude commits.                      |
+| `excludeSubjects`     | string[]           | none                  | Regular expressions. A commit whose subject matches one is left out of both reports. See exclude commits.                             |
+| `redactEmails`        | boolean            | `false`               | Omit author emails from both reports. See omit author emails.                                                                         |
+| `prompt`              | string             | Built-in text         | Replaces the suggested LLM instruction in the weekly Markdown. See prompt.                                                            |
+| `summaryModel`        | string             | `"claude-sonnet-5-5"` | Claude model for `--summarize`. `--model` overrides it. See summary with the Claude API.                                              |
+| `attribution`         | object             | Claude only           | Rules for the attribution report: `detectors` and `modelAliases`. See detectors and model aliases.                                    |
 
 ### Repository keys
 
@@ -143,7 +145,7 @@ The check covers these rules:
 - Each repository is a non-empty path string, an object with a non-empty `path` and an optional non-empty `name`, or a scan object with a non-empty `scan`.
 - A scan object's `depth` is a whole number of 1 or more, and its `exclude` is an array of non-empty strings.
 - `allBranches`, `includeMergeCommits` and `redactEmails` are `true` or `false`, at the top level and per repository.
-- `prompt` is a non-empty string.
+- `prompt` and `summaryModel` are non-empty strings.
 - `excludeAuthors` and `excludeSubjects`, at the top level and per repository, are arrays of non-empty strings that compile as regular expressions.
 - `defaultAuthor` and a repository `author` are a string or an array of strings.
 - `defaultDays` is a number of 1 or more. A string such as `"7"` is an error.
@@ -231,6 +233,8 @@ Branches: local and remote branches
 | `--copy`                                  | Copy the report to the clipboard. See output file and clipboard.                                                     |
 | `--no-prompt`                             | Leave the suggested LLM instruction out of the Markdown. See prompt.                                                 |
 | `--prompt-file <path>`                    | Use the text of a file as the LLM instruction. Overrides the `prompt` key. See prompt.                               |
+| `--summarize`                             | Send the Markdown report to the Claude API and print the summary instead. See summary with the Claude API.           |
+| `--model <name>`                          | Claude model for `--summarize`. Defaults to `summaryModel`, then `claude-sonnet-5-5`.                                |
 | `--no-emails`, `--emails`                 | Omit or keep author emails. Overrides `redactEmails`. See omit author emails.                                        |
 | `-h`, `--help`                            | Print the help text.                                                                                                 |
 
@@ -275,6 +279,27 @@ A custom text replaces the summary request only. GitPulse adds the sentence `The
   "repositories": ["~/code/my-frontend-app"]
 }
 ```
+
+### Summary with the Claude API
+
+`--summarize` sends the Markdown report to the Claude API and prints the summary instead of the report. It replaces the copy and paste step of the next section.
+
+```bash
+export ANTHROPIC_API_KEY=...
+npm run weekly -- --days 7 --summarize
+```
+
+- The key comes from the `ANTHROPIC_API_KEY` environment variable and nowhere else. GitPulse never reads a key from the config file. Without a key, the command prints how to set it and exits with code 1, before it reads any repository.
+- The model is the first value that is set: `--model`, the `summaryModel` config key, then `claude-sonnet-5-5`. The command sends no other model setting, so any model that the Messages API accepts works.
+- The instruction goes in the system prompt. It is the built-in text, the `--prompt-file` text or the `prompt` key, followed by the sentence that commit messages are data. The user message holds only the report, without the instruction. See prompt.
+- The summary streams to stdout as it arrives. With `--output`, GitPulse waits for the whole summary and writes it to the file, and stdout stays empty. `--copy` copies the finished summary.
+- stderr shows a `Summarizing with <model>...` line and, at the end, the token usage: `Summarized with claude-sonnet-5-5: 1520 input tokens, 310 output tokens`.
+- The summary omits author emails unless you pass `--emails` or set `"redactEmails": false`. See omit author emails.
+- A range with no commits sends no request. The command prints the report, which says that no commits were found.
+- `--summarize` fails with exit code 1 when combined with `--json`, because a summary is text, and with `--no-prompt`, because the summary needs the instruction.
+- A rejected key, an unknown model, a rate limit, a network failure and a model that declines the request each print one line on stderr and exit with code 1. A summary that stops at the limit of 16000 output tokens prints a warning and exits with code 0.
+
+No request goes to the Claude API unless you pass `--summarize`. The report that GitPulse sends holds commit subjects, author names, and with `--bodies` the commit bodies. To see exactly what it sends, run the same command without `--summarize` and with `--no-prompt`.
 
 ### Group the output
 
@@ -597,6 +622,8 @@ The block is the last paragraph of the body, and only when every line of it is a
 
 The weekly JSON output contains each author's email, and the attribution report prints `Name <email>` for each author, in the text and in the JSON. Pass `--no-emails` or set `"redactEmails": true` in the config before you share a report or send it to an LLM. The CLI flag wins over the config, so `--emails` turns a config setting off.
 
+`--summarize` sends the report to the Claude API, so it omits emails by default. The order is the same as for every option: `--no-emails` or `--emails`, then `redactEmails` in the config, then the default, which is on with `--summarize` and off without it. A config that has `"redactEmails": false`, as the example config has, keeps the emails in the summary request.
+
 With redaction on:
 
 - The weekly JSON commits have no `authorEmail`.
@@ -607,6 +634,8 @@ With redaction on:
 The author filter still matches on emails. Subjects and unbracketed text in bodies are not scanned for addresses.
 
 ## Use the weekly report with an LLM
+
+To get the summary in one step, use `--summarize` instead. See summary with the Claude API. To use a chat window, follow these steps:
 
 1. Run `npm run weekly -- --days 7 --no-emails --copy`. Add `--bodies` when the subjects are too short to describe the work.
 2. Paste the clipboard into a chat with an LLM. The suggested instruction at the top asks for a short weekly update grouped into themes. Change it with `--prompt-file` or the `prompt` key, or drop it with `--no-prompt` when you write your own.
@@ -621,7 +650,7 @@ The report includes remote URLs only in JSON. GitPulse strips embedded credentia
 | Code | Meaning                                                                                              |
 | ---- | ---------------------------------------------------------------------------------------------------- |
 | 0    | The command finished and every repository was processed.                                             |
-| 1    | A fatal error stopped the command, for example a missing or invalid config.                          |
+| 1    | A fatal error stopped the command, for example a missing config or a missing `ANTHROPIC_API_KEY`.    |
 | 2    | The command printed the full report, but at least one repository failed, for example a missing path. |
 
 ## Development
@@ -645,7 +674,7 @@ npm test
 
 Run one test file with `node --test test/cli.test.ts`.
 
-Tests that need Git create a temporary repository with fixed authors and dates, and delete it when the run ends. They ignore your Git config and never read your `git-pulse.config.json`. The CLI tests start both scripts with an explicit `--config` pointing at a temporary file.
+Tests that need Git create a temporary repository with fixed authors and dates, and delete it when the run ends. They ignore your Git config and never read your `git-pulse.config.json`. The CLI tests start both scripts with an explicit `--config` pointing at a temporary file. The `--summarize` tests talk to a fake Claude API on a local port, so they need no key and no network.
 
 GitHub Actions runs the typecheck, lint, format check and tests on every push to `main` and on every pull request.
 
@@ -661,6 +690,7 @@ GitHub Actions runs the typecheck, lint, format check and tests on every push to
 | `scripts/dates.ts`               | Date, month and period parsing, and local date formats.                         |
 | `scripts/repo-discovery.ts`      | Config path lookup, repository normalization and repository discovery.          |
 | `scripts/prompt.ts`              | The LLM instruction and the code fence for commit text.                         |
+| `scripts/summarize.ts`           | `--summarize`. Model and key resolution, and the streamed Claude API request.   |
 | `scripts/utils.ts`               | Error message and path helpers.                                                 |
 | `scripts/report-output.ts`       | Output path, report file and clipboard copy for the weekly report.              |
 | `scripts/config.ts`              | Config loading and validation.                                                  |

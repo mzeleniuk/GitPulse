@@ -806,7 +806,14 @@ describe("CLI against temporary repositories", () => {
       assert.match(result.stdout, /--max <number>/);
       assert.match(result.stdout, /--concurrency <number>/);
 
-      for (const option of ["--output <path>", "--copy", "--no-prompt", "--prompt-file <path>"]) {
+      for (const option of [
+        "--output <path>",
+        "--copy",
+        "--no-prompt",
+        "--prompt-file <path>",
+        "--summarize",
+        "--model <name>",
+      ]) {
         assert.ok(result.stdout.includes(option), `the help text lacks ${option}`);
       }
     });

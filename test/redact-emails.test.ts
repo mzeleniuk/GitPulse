@@ -52,6 +52,12 @@ test("the CLI flag overrides the config key", () => {
   assert.equal(resolveRedactEmails(true, { repositories: [] }), true);
 });
 
+test("the default of the script applies only when the flag and the config are unset", () => {
+  assert.equal(resolveRedactEmails(undefined, { repositories: [] }, true), true);
+  assert.equal(resolveRedactEmails(false, { repositories: [] }, true), false);
+  assert.equal(resolveRedactEmails(undefined, { redactEmails: false, repositories: [] }, true), false);
+});
+
 test("attribution stats keep authors with the same name apart", () => {
   const commits = [
     commit("Sam", "sam@one.example"),

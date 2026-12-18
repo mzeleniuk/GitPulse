@@ -75,6 +75,7 @@ export type Config = {
   prompt?: string;
   redactEmails?: boolean;
   repositories: (RepoInput | ScanInput)[];
+  summaryModel?: string;
   weekStartsOn?: WeekStart;
 };
 

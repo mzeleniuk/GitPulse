@@ -1,6 +1,6 @@
 # GitPulse
 
-GitPulse is a TypeScript CLI. It reads a JSON config that lists local Git repositories or directories to scan for them, runs `git log` in each one, and prints a report. The weekly report lists commits as Markdown or JSON. The monthly report counts commits whose message has a `Co-Authored-By` line that matches an AI tool detector, as text or JSON, per repository and in total. Claude is built in and the config adds other tools.
+GitPulse is a TypeScript CLI. It reads a JSON config that lists local Git repositories or directories to scan for them, runs `git log` in each one, and prints a report. The weekly report lists commits as Markdown or JSON, and `--summarize` sends the Markdown to the Claude API for a summary. The monthly report counts commits whose message has a `Co-Authored-By` line that matches an AI tool detector, as text or JSON, per repository and in total. Claude is built in and the config adds other tools.
 
 ## File map
 
@@ -14,6 +14,7 @@ GitPulse is a TypeScript CLI. It reads a JSON config that lists local Git reposi
 | `scripts/dates.ts`               | Date, month and period parsing, local date formats, the `--date-field` value.                |
 | `scripts/repo-discovery.ts`      | Config path lookup, repository normalization and `scan` entries.                             |
 | `scripts/prompt.ts`              | The LLM instruction, `--prompt-file` and the code fence for commit text.                     |
+| `scripts/summarize.ts`           | `--summarize`. Model and key resolution and the streamed Claude API request.                 |
 | `scripts/utils.ts`               | `errorMessage()` and `expandPath()`.                                                         |
 | `scripts/report-output.ts`       | `--output` path and file, `--copy` clipboard tools. Weekly report only.                      |
 | `scripts/config.ts`              | Config loading and validation.                                                               |
@@ -21,7 +22,7 @@ GitPulse is a TypeScript CLI. It reads a JSON config that lists local Git reposi
 | `scripts/claude-attribution.ts`  | `parseAttribution()`, the detectors and the two `aggregate...AttributionStats()` functions.  |
 | `scripts/remote-url.ts`          | Credential removal from remote URLs and commit links.                                        |
 | `scripts/types.ts`               | Shared types. Keys are sorted alphabetically.                                                |
-| `test/`                          | `node:test` suites. `test/helpers/` builds temporary Git repositories.                       |
+| `test/`                          | `node:test` suites. `test/helpers/` builds temporary Git repositories and a fake Claude API. |
 
 ## Commands
 
@@ -46,7 +47,8 @@ Run all four checks before you finish. CI runs the same four.
 - Prettier wraps at 120 columns. ESLint uses the type-checked `typescript-eslint` rules. Type `catch` variables as `unknown`. Do not use `any` or `!` assertions.
 - Call Git through `execFile` with an argument array, never through a shell.
 - Parse CLI options with `node:util` `parseArgs`.
-- Dependencies are dev only and pinned to exact versions. Commit `package-lock.json`.
+- Dependencies are pinned to exact versions. The only runtime dependency is `@anthropic-ai/sdk`. Commit `package-lock.json`.
+- The Claude API key comes from `ANTHROPIC_API_KEY` only, never from the config. Tests use `test/helpers/fake-claude.ts` and never call the real API.
 - Each option resolves in this order: CLI flag, repository config, global config, built-in default. Use `??`, so `false` counts as a value.
 
 ## Private config

@@ -15,6 +15,7 @@ import { commitsDiffStats, formatDiffStats, sumDiffStats, truncationMessage } fr
 import { fenceCodeBlock, LLM_INSTRUCTION, resolveInstruction } from "./prompt.ts";
 import { filterRepos, resolveConfigPath } from "./repo-discovery.ts";
 import { deliverReport, resolveOutputPath } from "./report-output.ts";
+import { formatUsage, resolveSummaryOptions, summarizeReport, type SummaryOptions } from "./summarize.ts";
 import type { Commit, Filters, GroupBy, Payload, RepoResult } from "./types.ts";
 
 type LineLayout = { author: boolean; date?: string; repo?: string };
@@ -80,6 +81,13 @@ Options:
       --prompt-file <path>     Use the text of this file as the LLM instruction.
                                Overrides config prompt. The note that commit messages
                                are data stays
+      --summarize              Send the Markdown report to the Claude API and print the
+                               summary instead of the report. Reads the key from
+                               ANTHROPIC_API_KEY. Omits author emails unless --emails or
+                               config redactEmails says otherwise. Cannot be combined
+                               with --json or --no-prompt
+      --model <name>           Claude model for --summarize. Defaults to config
+                               summaryModel, then claude-sonnet-5-5
       --no-emails              Omit author emails and bracketed addresses in commit
                                bodies from the output. Overrides config redactEmails
   -h, --help                   Show help
@@ -110,6 +118,8 @@ Examples:
   npm run weekly -- --days 7 --output "reports/{date}.md"
   npm run weekly -- --days 7 --no-prompt --copy
   npm run weekly -- --days 7 --prompt-file my-prompt.txt
+  npm run weekly -- --days 7 --summarize
+  npm run weekly -- --days 7 --summarize --model claude-opus-5-5 --output "reports/{date}.md"
 `);
 }
 
@@ -380,6 +390,55 @@ export function toMarkdown(
   return lines.join("\n").trimEnd();
 }
 
+// Sends the report to the Claude API and returns the summary. The instruction
+// goes in the system prompt, so the report holds only the data. Without
+// --output, each piece of text goes to stdout as it arrives. A range with no
+// commits has nothing to summarize, so it returns the report without a request.
+async function summarize(
+  payload: Payload,
+  groupBy: GroupBy,
+  options: SummaryOptions & { streamToStdout: boolean },
+): Promise<{ printed: boolean; text: string }> {
+  const report = toMarkdown(payload, null, groupBy);
+
+  if (payload.totals.commits === 0) {
+    console.error("No commits found, so there is nothing to summarize. No request was sent.");
+    return { printed: false, text: report };
+  }
+
+  console.error(`Summarizing with ${options.model}...`);
+
+  let streamed = false;
+
+  try {
+    const result = await summarizeReport(report, {
+      ...options,
+      onText: (text) => {
+        if (options.streamToStdout) {
+          process.stdout.write(text);
+          streamed = true;
+        }
+      },
+    });
+
+    if (streamed && !result.text.endsWith("\n")) {
+      process.stdout.write("\n");
+    }
+
+    console.error(formatUsage(result, options.model));
+
+    if (result.stopReason === "max_tokens") {
+      console.error("Warning: the summary stopped at the output limit and may be cut short.");
+    }
+
+    return { printed: streamed, text: result.text };
+  } catch (error) {
+    // The error message starts on a new line, not after the partial summary.
+    if (streamed) process.stdout.write("\n");
+    throw error;
+  }
+}
+
 async function main() {
   const { values } = parseArgs({
     allowNegative: true,
@@ -416,6 +475,12 @@ async function main() {
       "prompt-file": {
         type: "string",
       },
+      summarize: {
+        type: "boolean",
+      },
+      model: {
+        type: "string",
+      },
     },
   });
 
@@ -433,6 +498,14 @@ async function main() {
     promptFile: values["prompt-file"],
   });
 
+  const summary = resolveSummaryOptions({
+    config,
+    instruction,
+    json: values.json ?? false,
+    model: values.model,
+    summarize: values.summarize ?? false,
+  });
+
   const groupBy = parseGroupBy(values["group-by"]);
   const outputPath = values.output !== undefined ? resolveOutputPath(values.output, new Date()) : undefined;
 
@@ -448,6 +521,8 @@ async function main() {
     },
     maxCommits: 500,
     periodConflicts: [{ flag: "--days", value: values.days }],
+    // The summary leaves the machine, so it omits emails unless the user says otherwise.
+    redactEmails: summary !== undefined,
   });
 
   const includeStats = values.stats ?? false;
@@ -507,10 +582,17 @@ async function main() {
     repositories: results,
   };
 
-  const report = values.json ? JSON.stringify(payload, null, 2) : toMarkdown(payload, instruction, groupBy);
+  const delivery =
+    summary !== undefined
+      ? await summarize(payload, groupBy, { ...summary, streamToStdout: outputPath === undefined })
+      : {
+          printed: false,
+          text: values.json ? JSON.stringify(payload, null, 2) : toMarkdown(payload, instruction, groupBy),
+        };
 
-  await deliverReport(report, {
+  await deliverReport(delivery.text, {
     copy: values.copy ?? false,
+    printed: delivery.printed,
     ...(outputPath !== undefined ? { outputPath } : {}),
   });
 

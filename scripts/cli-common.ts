@@ -139,6 +139,8 @@ export function resolveRunOptions(
     fixedRange?: { since: Date; until: Date };
     maxCommits: number;
     periodConflicts?: { flag: string; value: unknown }[];
+    // The built-in default of the script for redactEmails. Defaults to false.
+    redactEmails?: boolean;
   },
 ): RunOptions {
   let fixedRange = defaults.fixedRange;
@@ -185,7 +187,11 @@ export function resolveRunOptions(
     fetch: values.fetch === true,
     filters: resolveFilters({ cli, config }),
     maxCommits: parseMaxCommits(values.max, defaults.maxCommits),
-    redactEmails: resolveRedactEmails(values.emails === undefined ? undefined : !values.emails, config),
+    redactEmails: resolveRedactEmails(
+      values.emails === undefined ? undefined : !values.emails,
+      config,
+      defaults.redactEmails,
+    ),
     since: range.since,
     until,
     ...(range.days !== undefined ? { days: range.days } : {}),

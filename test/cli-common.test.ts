@@ -294,6 +294,17 @@ describe("resolveRunOptions", () => {
     assert.equal(resolve(["--emails"], redacting).redactEmails, false);
     assert.equal(resolve(["--no-emails"]).redactEmails, true);
   });
+
+  test("use the redactEmails default of the script below the flag and the config", () => {
+    const keeping: Config = { redactEmails: false, repositories: [] };
+    const redact = (args: string[], config: Config = CONFIG) =>
+      resolveRunOptions(parse(args), config, { ...DEFAULTS, redactEmails: true }).redactEmails;
+
+    assert.equal(redact([]), true);
+    assert.equal(redact(["--emails"]), false);
+    assert.equal(redact([], keeping), false);
+    assert.equal(redact(["--no-emails"], keeping), true);
+  });
 });
 
 describe("resolveRepoOptions", () => {

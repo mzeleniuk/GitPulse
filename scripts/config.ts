@@ -30,6 +30,7 @@ const CONFIG_KEYS: readonly (keyof Config)[] = [
   "prompt",
   "redactEmails",
   "repositories",
+  "summaryModel",
   "weekStartsOn",
 ];
 
@@ -469,11 +470,15 @@ function readConfig(raw: unknown, report: Report): Config | undefined {
   const excludeSubjects = readExcludeList(raw, "excludeSubjects", "", report);
   const includeMergeCommits = readBoolean(raw, "includeMergeCommits", "", report);
   const redactEmails = readBoolean(raw, "redactEmails", "", report);
-  const { concurrency, defaultDays, prompt } = raw;
+  const { concurrency, defaultDays, prompt, summaryModel } = raw;
   const weekStartsOn = readWeekStart(raw.weekStartsOn, report);
 
   if (prompt !== undefined && !isNonEmptyString(prompt)) {
     report.problems.push(mustBe("prompt", "a non-empty string", prompt));
+  }
+
+  if (summaryModel !== undefined && !isNonEmptyString(summaryModel)) {
+    report.problems.push(mustBe("summaryModel", "a non-empty model name", summaryModel));
   }
 
   if (
@@ -514,6 +519,7 @@ function readConfig(raw: unknown, report: Report): Config | undefined {
     ...(includeMergeCommits !== undefined ? { includeMergeCommits } : {}),
     ...(isNonEmptyString(prompt) ? { prompt } : {}),
     ...(redactEmails !== undefined ? { redactEmails } : {}),
+    ...(isNonEmptyString(summaryModel) ? { summaryModel: summaryModel.trim() } : {}),
     ...(weekStartsOn !== undefined ? { weekStartsOn } : {}),
   };
 }

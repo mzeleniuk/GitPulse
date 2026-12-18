@@ -175,6 +175,21 @@ describe("deliverReport", () => {
     }
   });
 
+  test("prints nothing when the report is already on stdout", async () => {
+    const log = mock.method(console, "log", () => {});
+    const error = mock.method(console, "error", () => {});
+
+    try {
+      await deliverReport("the report", { copy: false, printed: true });
+
+      assert.equal(log.mock.callCount(), 0);
+      assert.equal(error.mock.callCount(), 0);
+    } finally {
+      log.mock.restore();
+      error.mock.restore();
+    }
+  });
+
   test("writes the file instead of printing and confirms on stderr", async () => {
     const file = path.join(createTempDir(), "out", "report.md");
     const log = mock.method(console, "log", () => {});
