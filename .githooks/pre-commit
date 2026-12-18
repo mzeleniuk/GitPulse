@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Runs before each commit. It blocks the private config and checks the staged
+# files. Prettier reads the staged content. ESLint and tsc read the working tree.
+# Skip it once with `git commit --no-verify`.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+fail() {
+  echo "pre-commit: $1" >&2
+  exit 1
+}
+
+staged=()
+while IFS= read -r -d '' file; do
+  staged+=("$file")
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if [ "${#staged[@]}" -eq 0 ]; then
+  exit 0
+fi
+
+for file in "${staged[@]}"; do
+  if [ "$(basename "$file")" = "git-pulse.config.json" ]; then
+    fail "$file is the private config and must not be committed. Run: git restore --staged -- $file"
+  fi
+done
+
+bin=node_modules/.bin
+
+for tool in prettier eslint tsc; do
+  [ -x "$bin/$tool" ] || fail "$tool is missing. Run: npm ci"
+done
+
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+
+unformatted=()
+lintable=()
+
+for file in "${staged[@]}"; do
+  info=$("$bin/prettier" --file-info "$file")
+
+  # Prettier prints nothing for a file in .prettierignore or one it has no parser for.
+  if [[ "$info" != *'"ignored": true'* && "$info" != *'"inferredParser": null'* ]]; then
+    git show ":$file" | "$bin/prettier" --stdin-filepath "$file" >"$tmp"
+
+    if ! git show ":$file" | cmp -s - "$tmp"; then
+      unformatted+=("$file")
+    fi
+  fi
+
+  case "$file" in
+    *.ts | *.mts | *.cts | *.js | *.mjs | *.cjs) lintable+=("$file") ;;
+  esac
+done
+
+if [ "${#unformatted[@]}" -gt 0 ]; then
+  echo "pre-commit: Prettier would change these staged files:" >&2
+  printf '  %s\n' "${unformatted[@]}" >&2
+  fail "Run: npm run format, then stage the files again."
+fi
+
+if [ "${#lintable[@]}" -gt 0 ]; then
+  "$bin/eslint" --no-warn-ignored -- "${lintable[@]}" || fail "ESLint failed."
+fi
+
+"$bin/tsc" --noEmit -p . || fail "tsc failed."

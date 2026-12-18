@@ -663,18 +663,30 @@ npm run format:check
 npm test
 ```
 
-| Script                 | What it does                                                                                    |
-| ---------------------- | ----------------------------------------------------------------------------------------------- |
-| `npm run init`         | Asks for the directories to scan and writes the config. See init command.                       |
-| `npm run typecheck`    | Runs `tsc --noEmit`.                                                                            |
-| `npm run lint`         | Runs ESLint with the `typescript-eslint` recommended type-checked rules.                        |
-| `npm run format`       | Rewrites the files with Prettier. Prettier wraps lines at 120 characters and uses its defaults. |
-| `npm run format:check` | Checks the formatting without changing files.                                                   |
-| `npm test`             | Runs the test suite with the built-in `node:test` runner.                                       |
+| Script                  | What it does                                                                                    |
+| ----------------------- | ----------------------------------------------------------------------------------------------- |
+| `npm run init`          | Asks for the directories to scan and writes the config. See init command.                       |
+| `npm run typecheck`     | Runs `tsc --noEmit`.                                                                            |
+| `npm run lint`          | Runs ESLint with the `typescript-eslint` recommended type-checked rules.                        |
+| `npm run format`        | Rewrites the files with Prettier. Prettier wraps lines at 120 characters and uses its defaults. |
+| `npm run format:check`  | Checks the formatting without changing files.                                                   |
+| `npm run hooks:install` | Sets `core.hooksPath` to `.githooks`. `npm ci` and `npm install` run it through `prepare`.      |
+| `npm test`              | Runs the test suite with the built-in `node:test` runner.                                       |
 
 Run one test file with `node --test test/cli.test.ts`.
 
 Tests that need Git create a temporary repository with fixed authors and dates, and delete it when the run ends. They ignore your Git config and never read your `git-pulse.config.json`. The CLI tests start both scripts with an explicit `--config` pointing at a temporary file. The `--summarize` tests talk to a fake Claude API on a local port, so they need no key and no network.
+
+### Git hooks
+
+The `.githooks/` directory holds two native Git hooks. There is no hook manager. `npm ci` runs `npm run hooks:install`, which sets `core.hooksPath` to `.githooks` in the local repository. The hooks are Bash scripts that call the tools in `node_modules/.bin`.
+
+| Hook         | What it does                                                                                                                                                                                                                  |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pre-commit` | Rejects a staged `git-pulse.config.json`. Checks the staged files with Prettier, which reads the staged content. Runs ESLint on the staged `.ts`, `.js` and `.mjs` files and runs `tsc --noEmit`. Both read the working tree. |
+| `pre-push`   | Runs `npm run typecheck`, `lint`, `format:check` and `test`, the same four checks as CI. A push that only deletes a remote branch or tag skips the checks.                                                                    |
+
+Run `git commit --no-verify` or `git push --no-verify` to skip a hook once. Run `git config --unset core.hooksPath` to remove the hooks from your clone.
 
 GitHub Actions runs the typecheck, lint, format check and tests on every push to `main` and on every pull request.
 
@@ -698,6 +710,8 @@ GitHub Actions runs the typecheck, lint, format check and tests on every push to
 | `scripts/claude-attribution.ts`  | Attribution detectors, line matching and aggregation.                           |
 | `scripts/remote-url.ts`          | Credential removal from remote URLs and commit links.                           |
 | `scripts/types.ts`               | Shared types.                                                                   |
+| `scripts/install-hooks.ts`       | `npm run hooks:install`. Sets `core.hooksPath` to `.githooks`.                  |
+| `.githooks/`                     | The `pre-commit` and `pre-push` hooks.                                          |
 
 ## License
 

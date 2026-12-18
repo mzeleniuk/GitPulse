@@ -22,6 +22,8 @@ GitPulse is a TypeScript CLI. It reads a JSON config that lists local Git reposi
 | `scripts/claude-attribution.ts`  | `parseAttribution()`, the detectors and the two `aggregate...AttributionStats()` functions.  |
 | `scripts/remote-url.ts`          | Credential removal from remote URLs and commit links.                                        |
 | `scripts/types.ts`               | Shared types. Keys are sorted alphabetically.                                                |
+| `scripts/install-hooks.ts`       | `npm run hooks:install`. Sets `core.hooksPath` to `.githooks`. `npm ci` runs it.             |
+| `.githooks/`                     | Native Git hooks. `pre-commit` checks staged files. `pre-push` runs the four CI checks.      |
 | `test/`                          | `node:test` suites. `test/helpers/` builds temporary Git repositories and a fake Claude API. |
 
 ## Commands
@@ -37,7 +39,7 @@ npm run claude-monthly -- --help
 npm run init -- --help
 ```
 
-Run all four checks before you finish. CI runs the same four.
+Run all four checks before you finish. CI runs the same four. The `pre-push` hook runs them too, and `pre-commit` runs Prettier, ESLint and `tsc` on the staged files. Do not skip a hook with `--no-verify` unless the user asks.
 
 ## Conventions
 
