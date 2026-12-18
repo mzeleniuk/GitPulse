@@ -288,11 +288,11 @@ describe("CLI against a repository with bot commits", () => {
 
     assert.equal(result.status, 0, result.stderr);
 
-    const [, appSection = "", otherSection = ""] = result.stdout.split(/^## /m);
+    const [, notes = "", , appSection = "", otherSection = ""] = result.stdout.split(/^## /m);
 
-    assert.ok(appSection.startsWith("app\n\n_1 commit excluded._\n"));
+    assert.equal(notes, "Notes\n\n- app: 1 commit excluded.\n\n");
+    assert.ok(appSection.startsWith("app\n"));
     assert.equal(appSection.includes("Bump lodash"), false);
-    assert.equal(otherSection.includes("excluded"), false);
     assert.ok(otherSection.includes("Bump axios"));
   });
 

@@ -287,9 +287,10 @@ describe("weekly Markdown with statistics", () => {
   test("each commit line ends with its counts and the repository has a totals line", () => {
     const markdown = toMarkdown(statsPayload(), null);
 
-    assert.ok(markdown.includes("Big change — Ann (+120 -30, 4 files)"));
-    assert.ok(markdown.includes("Small change — Ann (+2 -0, 1 file)"));
+    assert.ok(markdown.includes("Big change (Ann, +120 -30, 4 files)"));
+    assert.ok(markdown.includes("Small change (Ann, +2 -0, 1 file)"));
     assert.equal(markdown.split("\nDiff: +122 -30, 5 files\n").length, 3);
+    assert.ok(markdown.includes(" | +122 -30, 5 files |"));
   });
 
   test("a report without statistics has no counts", () => {
@@ -303,5 +304,6 @@ describe("weekly Markdown with statistics", () => {
 
     assert.ok(!markdown.includes("Diff:"));
     assert.ok(!markdown.includes("files)"));
+    assert.ok(!markdown.includes("| Diff"));
   });
 });

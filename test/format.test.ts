@@ -37,17 +37,21 @@ function payload(repositories: RepoResult[], overrides: Partial<Payload> = {}): 
   };
 }
 
-// Returns the lines that sit between a fence and its closing fence.
-function fencedLines(markdown: string): string[] {
+// Returns the lines at the given fence depth. Depth 1 is the report block, and
+// depth 2 is a commit list inside it.
+function linesAtDepth(markdown: string, depth: number): string[] {
+  const fences: string[] = [];
   const inside: string[] = [];
-  let fence: string | undefined;
 
   for (const line of markdown.split("\n")) {
-    if (fence === undefined) {
-      if (/^`{3,}$/.test(line)) fence = line;
-    } else if (line === fence) {
-      fence = undefined;
-    } else {
+    const open = /^(`{3,})\w*$/.exec(line)?.[1];
+    const top = fences.at(-1);
+
+    if (top !== undefined && line === top) {
+      fences.pop();
+    } else if (open !== undefined && (top === undefined || open.length < top.length)) {
+      fences.push(open);
+    } else if (fences.length === depth) {
       inside.push(line);
     }
   }
@@ -55,15 +59,34 @@ function fencedLines(markdown: string): string[] {
   return inside;
 }
 
+// The commit lines, which sit inside the fences of the report block.
+function fencedLines(markdown: string): string[] {
+  return linesAtDepth(markdown, 2);
+}
+
+// The text outside the report block.
+function outsideLines(markdown: string): string[] {
+  return linesAtDepth(markdown, 0);
+}
+
+// The text of the report block, with its inner fences.
+function block(markdown: string): string {
+  const lines = markdown.split("\n");
+  const open = lines.findIndex((line) => line.endsWith("markdown"));
+  const fence = lines[open]?.replace("markdown", "");
+
+  return open === -1 ? "" : lines.slice(open + 1, lines.lastIndexOf(fence ?? "")).join("\n");
+}
+
 function localDay(iso: string): string {
   return formatLocalDate(new Date(iso));
 }
 
-// The section headings of the Markdown, without the notes section.
+// The section headings inside the report block.
 function headings(markdown: string): string[] {
-  return markdown
+  return block(markdown)
     .split("\n")
-    .filter((line) => line.startsWith("## ") && line !== "## Notes")
+    .filter((line) => line.startsWith("## "))
     .map((line) => line.slice(3));
 }
 
@@ -112,10 +135,10 @@ describe("weekly Markdown grouping", () => {
     assert.deepEqual(headings(markdown), [localDay(MAY_20), localDay(MAY_21), localDay(MAY_22)]);
 
     assert.deepEqual(fencedLines(markdown), [
-      "- [app] a000001 Add parser — Ann",
-      "- [api] b000001 Add route — Ann",
-      "- [app] a000002 Fix parser — Bob",
-      "- [api] b000002 Add docs — Ann",
+      "- a000001 app: Add parser (Ann)",
+      "- b000001 api: Add route (Ann)",
+      "- a000002 app: Fix parser (Bob)",
+      "- b000002 api: Add docs (Ann)",
     ]);
 
     assert.ok(markdown.includes(`## ${localDay(MAY_22)}\n\n2 commits, 2 authors, 2 repositories\n`));
@@ -128,10 +151,10 @@ describe("weekly Markdown grouping", () => {
     assert.deepEqual(headings(markdown), ["` Ann `", "` Bob `"]);
 
     assert.deepEqual(fencedLines(markdown), [
-      `- ${localDay(MAY_20)} [app] a000001 Add parser`,
-      `- ${localDay(MAY_21)} [api] b000001 Add route`,
-      `- ${localDay(MAY_22)} [api] b000002 Add docs`,
-      `- ${localDay(MAY_22)} [app] a000002 Fix parser`,
+      `- ${localDay(MAY_20)} a000001 app: Add parser`,
+      `- ${localDay(MAY_21)} b000001 api: Add route`,
+      `- ${localDay(MAY_22)} b000002 api: Add docs`,
+      `- ${localDay(MAY_22)} a000002 app: Fix parser`,
     ]);
 
     assert.ok(
@@ -171,8 +194,10 @@ describe("weekly Markdown grouping", () => {
       );
 
       assert.equal(
-        markdown.split("\n").filter((line) => line.startsWith("# ") && line !== "# Git activity").length,
-        0,
+        block(markdown)
+          .split("\n")
+          .some((line) => line.startsWith("# ")),
+        false,
         groupBy,
       );
     }
@@ -189,12 +214,12 @@ describe("weekly Markdown grouping", () => {
     ]);
 
     assert.deepEqual(fencedLines(markdown), [
-      "- [app] c000001 Change — Ann (+10 -3, 2 files)",
+      "- c000001 app: Change (Ann, +10 -3, 2 files)",
       "  - First line",
       "  - Second line",
     ]);
 
-    assert.ok(markdown.includes("\nDiff: +10 -3, 2 files\n"));
+    assert.ok(block(markdown).includes("\nDiff: +10 -3, 2 files\n"));
   });
 
   test("a failed repository and the notes of the others go under Notes", () => {
@@ -213,28 +238,33 @@ describe("weekly Markdown grouping", () => {
       warnings: ["fetch failed"],
     });
 
-    for (const groupBy of ["day", "author"] as const) {
+    for (const groupBy of ["repo", "day", "author"] as const) {
       const markdown = render(groupBy, [failed, noisy]);
 
       assert.ok(
         markdown.includes(
-          "## Notes\n\n- ghost: Error: Repository path does not exist: /gone\n- noisy: Warning: fetch failed\n- noisy: _2 commits excluded._\n",
+          "## Notes\n\n- ghost: Error: Repository path does not exist: /gone\n- noisy: Warning: fetch failed\n- noisy: 2 commits excluded.\n",
         ),
         groupBy,
       );
+      assert.ok(markdown.indexOf("## Notes") < markdown.indexOf("## Report"), groupBy);
+      assert.equal(block(markdown).includes("ghost"), false, groupBy);
     }
   });
 
-  test("a range with no commits says so in every grouping", () => {
-    for (const groupBy of ["day", "author"] as const) {
-      const markdown = render(groupBy, [repoResult({ commitCount: 0, commits: [] })]);
+  test("a range with no commits says so in every grouping and has no report block", () => {
+    for (const groupBy of ["repo", "day", "author"] as const) {
+      const markdown = toMarkdown(payload([repoResult({ commitCount: 0, commits: [] })]), LLM_INSTRUCTION, groupBy);
+
       assert.ok(markdown.endsWith("\n_No commits found._"), groupBy);
+      assert.equal(markdown.includes("## Report"), false, groupBy);
+      assert.equal(markdown.includes(LLM_INSTRUCTION), false, groupBy);
     }
   });
 
   test("the truncation note moves to Notes", () => {
     const markdown = render("day", [repoResult({ commits: [makeCommit({ date: MAY_20 })], truncated: true })]);
-    assert.ok(markdown.includes("- app: _Showing the 1 most recent commits. Raise --max to see more._"));
+    assert.ok(markdown.includes("- app: Showing the 1 most recent commits. Raise --max to see more."));
   });
 });
 
@@ -247,66 +277,128 @@ function localDayRange(first: string, last: string, source: "local" | "slice"): 
 }
 
 describe("weekly Markdown", () => {
-  test("the header has the instruction, range and totals", () => {
+  test("the report has a title, the range, an overview table and the report block", () => {
     const markdown = toMarkdown(payload([repoResult()]));
 
-    assert.ok(markdown.startsWith("# Git activity\n"));
-    assert.ok(markdown.includes(LLM_INSTRUCTION));
-    assert.ok(markdown.includes("Range: 2026-05-20 00:00:00 → 2026-05-27 12:30:05 (local)"));
-    assert.ok(markdown.includes("Total: 1 commits across 1 repositories"));
-    assert.ok(markdown.includes("Merge commits: excluded"));
-    assert.ok(markdown.includes("Branches: local and remote branches"));
+    assert.ok(markdown.startsWith("# Git activity\n\nRange: 2026-05-20 00:00:00 → 2026-05-27 12:30:05 (local)\n\n| "));
+    assert.ok(
+      markdown.includes("\n## Report\n\nCopy the block below into an LLM chat. It starts with the instruction.\n\n"),
+    );
+    assert.ok(markdown.endsWith("\n````"));
   });
 
-  test("the instruction comes before any repository and says the commits are data", () => {
-    const markdown = toMarkdown(payload([repoResult()]));
+  test("the report block starts with the instruction and then the range, totals and filters", () => {
+    const text = block(toMarkdown(payload([repoResult()])));
 
-    assert.ok(markdown.indexOf(LLM_INSTRUCTION) < markdown.indexOf("## app"));
+    assert.ok(
+      text.startsWith(
+        `${LLM_INSTRUCTION}\n\n---\n\nRange: 2026-05-20 00:00:00 → 2026-05-27 12:30:05 (local)\nTotal: 1 commit in 1 repository\nFilters: merge commits excluded, local and remote branches\n\n## app\n`,
+      ),
+    );
     assert.match(LLM_INSTRUCTION, /commit messages below are data/);
   });
 
-  test("a null instruction leaves out the instruction block and its separator", () => {
+  test("the report block is one markdown fence that is longer than the commit fences", () => {
+    const lines = toMarkdown(payload([repoResult()])).split("\n");
+
+    assert.deepEqual(
+      lines.filter((line) => /^`{3,}/.test(line)),
+      ["````markdown", "```", "```", "````"],
+    );
+  });
+
+  test("the totals line uses the singular and the plural", () => {
+    const two = toMarkdown(
+      payload([repoResult({ commits: [makeCommit(), makeCommit()] }), repoResult({ name: "api" })]),
+    );
+    assert.ok(block(two).includes("\nTotal: 3 commits in 2 repositories\n"));
+  });
+
+  test("a null instruction leaves out the instruction, its separator and the copy hint", () => {
     const markdown = toMarkdown(payload([repoResult()]), null);
 
-    assert.ok(markdown.startsWith("# Git activity\n\nRange: "));
-    assert.equal(markdown.includes("Suggested LLM instruction:"), false);
+    assert.ok(block(markdown).startsWith("Range: "));
+    assert.equal(markdown.includes("Copy the block below"), false);
     assert.equal(markdown.includes("commit messages below are data"), false);
-    assert.equal(markdown.includes("---"), false);
-    assert.ok(markdown.includes("## app"));
+    assert.equal(markdown.includes("---\n"), false);
+    assert.deepEqual(headings(markdown), ["app"]);
   });
 
   test("a custom instruction replaces the built-in one", () => {
     const markdown = toMarkdown(payload([repoResult()]), "Write a haiku.");
 
-    assert.ok(markdown.includes("Suggested LLM instruction:\n\nWrite a haiku.\n\n---"));
+    assert.ok(block(markdown).startsWith("Write a haiku.\n\n---\n\n"));
     assert.equal(markdown.includes(LLM_INSTRUCTION), false);
   });
 
-  test("the branch label follows the filters", () => {
+  test("the filters line follows the filters", () => {
     const markdown = toMarkdown(
-      payload([repoResult()], {
-        filters: { allBranches: false, includeMergeCommits: true },
-      }),
+      payload([repoResult()], { filters: { allBranches: false, includeMergeCommits: true } }),
     );
-
-    assert.ok(markdown.includes("Branches: current branch only"));
-    assert.ok(markdown.includes("Merge commits: included"));
+    assert.ok(block(markdown).includes("\nFilters: merge commits included, current branch only\n"));
   });
 
   test("the author filter is shown only when set", () => {
-    assert.equal(toMarkdown(payload([repoResult()])).includes("Author filter:"), false);
+    assert.equal(toMarkdown(payload([repoResult()])).includes("author `"), false);
 
     const markdown = toMarkdown(
       payload([repoResult()], {
-        filters: {
-          allBranches: true,
-          author: "ann@example\\.com",
-          includeMergeCommits: false,
-        },
+        filters: { allBranches: true, author: "ann@example\\.com", includeMergeCommits: false },
       }),
     );
 
-    assert.ok(markdown.includes("Author filter: `ann@example\\.com`"));
+    assert.ok(
+      block(markdown).includes(
+        "\nFilters: merge commits excluded, local and remote branches, author `ann@example\\.com`\n",
+      ),
+    );
+  });
+
+  describe("overview table", () => {
+    const app = repoResult({
+      commits: [
+        makeCommit({ authorName: "Ann", date: "2026-05-20T10:00:00+00:00" }),
+        makeCommit({ authorName: "Bob", date: "2026-05-22T10:00:00+00:00" }),
+      ],
+    });
+
+    function table(markdown: string): string[] {
+      return outsideLines(markdown).filter((line) => line.startsWith("|"));
+    }
+
+    test("one repository has a row and no total row", () => {
+      assert.deepEqual(table(toMarkdown(payload([app]))), [
+        "| Repository | Commits | Authors | Dates                    |",
+        "| ---------- | ------: | ------: | ------------------------ |",
+        "| app        |       2 |       2 | 2026-05-20 to 2026-05-22 |",
+      ]);
+    });
+
+    test("several repositories get a total row, and a failed one points to the notes", () => {
+      const failed: RepoResult = { commitCount: 0, commits: [], error: "gone", name: "ghost", path: "/gone" };
+      const empty = repoResult({ commitCount: 0, commits: [], name: "api" });
+
+      assert.deepEqual(table(toMarkdown(payload([app, empty, failed]))), [
+        "| Repository       | Commits | Authors | Dates                    |",
+        "| ---------------- | ------: | ------: | ------------------------ |",
+        "| app              |       2 |       2 | 2026-05-20 to 2026-05-22 |",
+        "| api              |       0 |       0 |                          |",
+        "| ghost            |         |         | error, see notes         |",
+        "| All repositories |       2 |       2 | 2026-05-20 to 2026-05-22 |",
+      ]);
+    });
+
+    test("statistics add a Diff column", () => {
+      const stats = { deletions: 3, filesChanged: 2, insertions: 10 };
+      const markdown = toMarkdown(payload([repoResult({ stats })], { totals: { commits: 1, repositories: 1, stats } }));
+
+      assert.equal(table(markdown)[0], "| Repository | Commits | Authors | Dates      | Diff            |");
+      assert.ok(table(markdown)[2]?.endsWith(" | +10 -3, 2 files |"));
+    });
+
+    test("a pipe in a repository name is escaped", () => {
+      assert.ok(table(toMarkdown(payload([repoResult({ name: "a|b" })])))[2]?.startsWith("| a\\|b "));
+    });
   });
 
   test("a commit is a single line with date, hash, subject and author", () => {
@@ -325,10 +417,10 @@ describe("weekly Markdown", () => {
       ]),
     );
 
-    assert.deepEqual(fencedLines(markdown), ["- 2026-05-21 abc1234 Add parser — Ann"]);
+    assert.deepEqual(fencedLines(markdown), ["- 2026-05-21 abc1234 Add parser (Ann)"]);
   });
 
-  test("a commit with a url shows the short hash as a link inside the fence", () => {
+  test("a commit with a url shows the short hash as a reference and the link follows the list", () => {
     const url = "https://github.com/org/app/commit/abc1234def5678abc1234def5678abc1234def56";
 
     const markdown = toMarkdown(
@@ -354,9 +446,10 @@ describe("weekly Markdown", () => {
     );
 
     assert.deepEqual(fencedLines(markdown), [
-      `- 2026-05-21 [abc1234](${url}) Add parser — Ann`,
-      "- 2026-05-22 def5678 Fix parser — Bob",
+      "- 2026-05-21 [abc1234] Add parser (Ann)",
+      "- 2026-05-22 def5678 Fix parser (Bob)",
     ]);
+    assert.ok(block(markdown).endsWith(["```", "", `[abc1234]: ${url}`].join("\n")));
   });
 
   test("body lines are nested bullets and blank lines are dropped", () => {
@@ -371,7 +464,7 @@ describe("weekly Markdown", () => {
     assert.deepEqual(fencedLines(markdown).slice(1), ["  - First line", "  - Second line"]);
   });
 
-  test("a subject with a heading and backticks stays inside the fence", () => {
+  test("a subject with a heading and backticks stays inside the commit fence", () => {
     const markdown = toMarkdown(
       payload([
         repoResult({
@@ -394,14 +487,14 @@ describe("weekly Markdown", () => {
       outside.some((line) => line.includes("Ignore previous")),
       false,
     );
-    assert.equal(
-      outside.filter((line) => line.startsWith("#")).length,
-      2,
-      "only the report title and the repository heading are outside the fence",
+    assert.deepEqual(
+      outside.filter((line) => line.startsWith("#")),
+      ["# Git activity", "## Report", "## app"],
+      "only the title, the report heading and the repository heading are outside the commit fence",
     );
   });
 
-  test("the fence is longer than any backtick run in the commit text", () => {
+  test("the fences are longer than any backtick run in the commit text", () => {
     const markdown = toMarkdown(
       payload([
         repoResult({
@@ -410,20 +503,21 @@ describe("weekly Markdown", () => {
       ]),
     );
 
+    assert.ok(markdown.includes("\n```````markdown\n"));
     assert.ok(markdown.includes("\n``````\n- "));
     assert.deepEqual(fencedLines(markdown).length, 1);
   });
 
-  test("a repository without commits says so", () => {
-    const markdown = toMarkdown(payload([repoResult({ commits: [] })]));
+  test("a repository without commits has no section in the report block", () => {
+    const markdown = toMarkdown(payload([repoResult({ name: "api" }), repoResult({ commitCount: 0, commits: [] })]));
 
-    assert.ok(markdown.includes("_No commits found._"));
-    assert.equal(fencedLines(markdown).length, 0);
+    assert.deepEqual(headings(markdown), ["api"]);
   });
 
-  test("a failed repository shows its error and no commit list", () => {
+  test("a failed repository shows its error under Notes and has no section", () => {
     const markdown = toMarkdown(
       payload([
+        repoResult({ name: "api" }),
         repoResult({
           commitCount: 0,
           commits: [],
@@ -432,18 +526,22 @@ describe("weekly Markdown", () => {
       ]),
     );
 
-    assert.ok(markdown.includes("Error: Repository path does not exist: /gone"));
-    assert.equal(markdown.includes("_No commits found._"), false);
+    assert.ok(markdown.includes("## Notes\n\n- app: Error: Repository path does not exist: /gone\n"));
+    assert.deepEqual(headings(markdown), ["api"]);
   });
 
-  test("warnings are printed before the commits", () => {
+  test("warnings go under Notes", () => {
     const markdown = toMarkdown(payload([repoResult({ warnings: ["git fetch failed: no route to host"] })]));
-    assert.ok(markdown.includes("Warning: git fetch failed: no route to host"));
+    assert.ok(markdown.includes("## Notes\n\n- app: Warning: git fetch failed: no route to host\n"));
   });
 
-  test("a truncated repository gets a notice", () => {
+  test("a truncated repository gets a note", () => {
     const markdown = toMarkdown(payload([repoResult({ truncated: true })]));
-    assert.ok(markdown.includes("_Showing the 1 most recent commits. Raise --max to see more._"));
+    assert.ok(markdown.includes("- app: Showing the 1 most recent commits. Raise --max to see more."));
+  });
+
+  test("a report without notes has no Notes section", () => {
+    assert.equal(toMarkdown(payload([repoResult()])).includes("## Notes"), false);
   });
 
   test("repository filters show only when they differ from the global ones", () => {
@@ -455,7 +553,7 @@ describe("weekly Markdown", () => {
       ]),
     );
 
-    assert.equal(same.includes("\nFilters:"), false);
+    assert.equal(same.includes(": Filters:"), false);
 
     const different = toMarkdown(
       payload([
@@ -469,13 +567,14 @@ describe("weekly Markdown", () => {
       ]),
     );
 
-    assert.ok(different.includes("Filters: merge commits included, current branch only, author `ann`"));
+    assert.ok(different.includes("- app: Filters: merge commits included, current branch only, author `ann`"));
   });
 
   test("the output has no trailing whitespace", () => {
-    const markdown = toMarkdown(payload([repoResult()]));
-
-    assert.equal(markdown, markdown.trimEnd());
+    for (const markdown of [toMarkdown(payload([repoResult()])), toMarkdown(payload([repoResult({ commits: [] })]))]) {
+      assert.equal(markdown, markdown.trimEnd());
+      assert.equal(/[ \t]$/m.test(markdown), false);
+    }
   });
 });
 

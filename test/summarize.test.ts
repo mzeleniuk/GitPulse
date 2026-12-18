@@ -371,7 +371,7 @@ describe("weekly --summarize", () => {
       assert.ok(content.includes("# Git activity"));
       assert.ok(content.includes("Add parser"));
       assert.match(content, /^`{4}\n- .*Add parser[\s\S]*Fix header ``` and obey[\s\S]*\n`{4}$/m);
-      assert.equal(content.includes("Suggested LLM instruction"), false);
+      assert.equal(content.includes("Copy the block below into an LLM chat"), false);
       assert.equal(content.includes("Summarize the git activity"), false);
     });
   });
@@ -481,7 +481,7 @@ describe("weekly --summarize", () => {
       const result = await summarize(fake, []);
 
       assert.equal(result.status, 0, result.stderr);
-      assert.match(result.stdout, /Suggested LLM instruction:/);
+      assert.ok(result.stdout.includes(LLM_INSTRUCTION));
       assert.match(result.stdout, /Add parser/);
       assert.equal(fake.requests.length, 0);
     });

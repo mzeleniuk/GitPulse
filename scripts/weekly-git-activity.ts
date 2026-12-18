@@ -16,10 +16,16 @@ import { fenceCodeBlock, LLM_INSTRUCTION, resolveInstruction } from "./prompt.ts
 import { filterRepos, resolveConfigPath } from "./repo-discovery.ts";
 import { deliverReport, resolveOutputPath } from "./report-output.ts";
 import { formatUsage, resolveSummaryOptions, summarizeReport, type SummaryOptions } from "./summarize.ts";
-import type { Commit, Filters, GroupBy, Payload, RepoResult } from "./types.ts";
+import type { Commit, DiffStats, Filters, GroupBy, Payload, RepoResult } from "./types.ts";
 
 type LineLayout = { author: boolean; date?: string; repo?: string };
 type TaggedCommit = { commit: Commit; repo: string };
+type Section = {
+  commits: TaggedCommit[];
+  heading: string;
+  layout: (tagged: TaggedCommit) => LineLayout;
+  summary: string[];
+};
 
 function showHelp() {
   console.log(`
@@ -99,8 +105,9 @@ Excluded commits:
 
 Commit links:
   A commit gets a url when the origin remote is on github.com, gitlab.com,
-  bitbucket.org or dev.azure.com. The Markdown shows the short hash as a link, and
-  the JSON has a url field. For another host, set "webUrlTemplate" on the
+  bitbucket.org or dev.azure.com. The Markdown marks the short hash as [hash] and
+  lists the links after the commits, and the JSON has a url field. For another
+  host, set "webUrlTemplate" on the
   repository in the config, for example
   "https://git.example.com/{path}/commit/{hash}". See the README.
 
@@ -158,6 +165,10 @@ function localDay(commit: Commit): string {
   return formatLocalDate(new Date(commit.date));
 }
 
+function authorCount(commits: Commit[]): number {
+  return new Set(commits.map((commit) => commit.authorName)).size;
+}
+
 // Author names come from commit history, so a name stays inside inline code.
 function inlineCode(text: string): string {
   const longestRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
@@ -166,13 +177,108 @@ function inlineCode(text: string): string {
   return `${ticks} ${text} ${ticks}`;
 }
 
+function rangeLine(payload: Payload): string {
+  const since = formatLocalDateTime(new Date(payload.range.since));
+  const until = formatLocalDateTime(new Date(payload.range.until));
+
+  return `Range: ${since} → ${until} (local)`;
+}
+
+// A Markdown table with padded columns, so it also reads well as plain text.
+function markdownTable(columns: { right?: boolean; title: string }[], rows: string[][]): string[] {
+  const widths = columns.map(({ title }, index) =>
+    Math.max(3, title.length, ...rows.map((row) => (row[index] ?? "").length)),
+  );
+
+  const format = (cells: string[]) =>
+    `| ${widths
+      .map((width, index) => {
+        const cell = cells[index] ?? "";
+        return columns[index]?.right ? cell.padStart(width) : cell.padEnd(width);
+      })
+      .join(" | ")} |`;
+
+  const divider = `| ${widths.map((width, index) => (columns[index]?.right ? `${"-".repeat(width - 1)}:` : "-".repeat(width))).join(" | ")} |`;
+  return [format(columns.map(({ title }) => title)), divider, ...rows.map(format)];
+}
+
+// One row per repository and, for more than one, a row with the totals.
+function overviewLines(payload: Payload): string[] {
+  const withStats = payload.totals.stats !== undefined;
+  const cell = (text: string) => text.replaceAll("|", "\\|");
+
+  const row = (name: string, commits: Commit[], stats: DiffStats | undefined): string[] => [
+    cell(name),
+    String(commits.length),
+    String(authorCount(commits)),
+    describeDays(commits.map((commit) => commit.date.slice(0, 10))),
+    ...(withStats ? [stats ? formatDiffStats(stats) : ""] : []),
+  ];
+
+  const rows = payload.repositories.map((repo) =>
+    "error" in repo ? [cell(repo.name), "", "", "error, see notes"] : row(repo.name, repo.commits, repo.stats),
+  );
+
+  if (payload.repositories.length > 1) {
+    const commits = payload.repositories.flatMap((repo) => repo.commits);
+    rows.push(row("All repositories", commits, payload.totals.stats));
+  }
+
+  return markdownTable(
+    [
+      { title: "Repository" },
+      { right: true, title: "Commits" },
+      { right: true, title: "Authors" },
+      { title: "Dates" },
+      ...(withStats ? [{ title: "Diff" }] : []),
+    ],
+    rows,
+  );
+}
+
+// What belongs to a single repository, such as an error or a warning, goes
+// under "Notes", prefixed with the repository name.
+function noteLines(payload: Payload): string[] {
+  const notes: string[] = [];
+
+  for (const repo of payload.repositories) {
+    if ("error" in repo) {
+      notes.push(`- ${repo.name}: Error: ${repo.error}`);
+      continue;
+    }
+
+    for (const warning of repo.warnings ?? []) {
+      notes.push(`- ${repo.name}: Warning: ${warning}`);
+    }
+
+    if (repo.filters && !sameFilters(repo.filters, payload.filters)) {
+      notes.push(`- ${repo.name}: Filters: ${describeFilters(repo.filters)}`);
+    }
+
+    if (repo.excludedCount) {
+      notes.push(`- ${repo.name}: ${excludedMessage(repo.excludedCount)}.`);
+    }
+
+    if (repo.truncated && repo.commitCount > 0) {
+      notes.push(`- ${repo.name}: ${truncationMessage(repo.commitCount + (repo.excludedCount ?? 0))}`);
+    }
+  }
+
+  return notes;
+}
+
+// A linked hash is a reference, and the list ends with the reference lines,
+// so a commit line stays short.
 function commitLines(commit: Commit, layout: LineLayout): string[] {
-  const hash = commit.url ? `[${commit.shortHash}](${commit.url})` : commit.shortHash;
-  const diff = commit.filesChanged !== undefined ? ` (${formatDiffStats(commitsDiffStats([commit]))})` : "";
-  const head = [layout.date, layout.repo !== undefined ? `[${layout.repo}]` : undefined, hash, commit.subject]
+  const hash = commit.url ? `[${commit.shortHash}]` : commit.shortHash;
+  const details = [
+    layout.author ? commit.authorName : undefined,
+    commit.filesChanged !== undefined ? formatDiffStats(commitsDiffStats([commit])) : undefined,
+  ].filter((part) => part !== undefined);
+  const head = [layout.date, hash, layout.repo !== undefined ? `${layout.repo}:` : undefined, commit.subject]
     .filter((part) => part !== undefined)
     .join(" ");
-  const lines = [`- ${head}${layout.author ? ` — ${commit.authorName}` : ""}${diff}`];
+  const lines = [`- ${head}${details.length > 0 ? ` (${details.join(", ")})` : ""}`];
 
   if (commit.body) {
     const bodyLines = commit.body
@@ -188,27 +294,8 @@ function commitLines(commit: Commit, layout: LineLayout): string[] {
   return lines;
 }
 
-function repoNotes(repo: Exclude<RepoResult, { error: string }>, filters: Filters): string[] {
-  const notes = (repo.warnings ?? []).map((warning) => `Warning: ${warning}`);
-
-  if (repo.filters && !sameFilters(repo.filters, filters)) {
-    notes.push(`Filters: ${describeFilters(repo.filters)}`);
-  }
-
-  if (repo.excludedCount) {
-    notes.push(`_${excludedMessage(repo.excludedCount)}._`);
-  }
-
-  return notes;
-}
-
-function sectionLines(options: {
-  commits: TaggedCommit[];
-  heading: string;
-  layout: (tagged: TaggedCommit) => LineLayout;
-  summary: string[];
-}): string[] {
-  const { commits, heading, layout, summary } = options;
+function sectionLines(section: Section): string[] {
+  const { commits, heading, layout, summary } = section;
   const lines = [`## ${heading}`, "", summary.join(", "), ""];
 
   if (commits.some(({ commit }) => commit.filesChanged !== undefined)) {
@@ -216,85 +303,40 @@ function sectionLines(options: {
   }
 
   lines.push(...fenceCodeBlock(commits.flatMap((tagged) => commitLines(tagged.commit, layout(tagged)))), "");
-  return lines;
-}
 
-function repoSections(payload: Payload): string[] {
-  const lines: string[] = [];
+  const links = new Map(commits.flatMap(({ commit }) => (commit.url ? [[commit.shortHash, commit.url] as const] : [])));
 
-  for (const repo of payload.repositories) {
-    lines.push(`## ${repo.name}`, "");
-
-    if ("error" in repo) {
-      lines.push(`Error: ${repo.error}`, "");
-      continue;
-    }
-
-    for (const note of repoNotes(repo, payload.filters)) {
-      lines.push(note, "");
-    }
-
-    if (repo.commitCount === 0) {
-      lines.push("_No commits found._", "");
-      continue;
-    }
-
-    if (repo.truncated) {
-      lines.push(`_${truncationMessage(repo.commitCount + (repo.excludedCount ?? 0))}_`, "");
-    }
-
-    lines.push(
-      [
-        pluralize(repo.commitCount, "commit"),
-        pluralize(new Set(repo.commits.map((commit) => commit.authorName)).size, "author"),
-        describeDays(repo.commits.map((commit) => commit.date.slice(0, 10))),
-      ].join(", "),
-      "",
-    );
-
-    if (repo.stats) {
-      lines.push(`Diff: ${formatDiffStats(repo.stats)}`, "");
-    }
-
-    const layout = (commit: Commit): LineLayout => ({ author: true, date: commit.date.slice(0, 10) });
-    lines.push(...fenceCodeBlock(repo.commits.flatMap((commit) => commitLines(commit, layout(commit)))), "");
+  if (links.size > 0) {
+    lines.push(...[...links].map(([shortHash, url]) => `[${shortHash}]: ${url}`), "");
   }
 
   return lines;
 }
 
-// Day and author sections mix the commits of every repository. What belongs to
-// a single repository, such as an error or a warning, goes under "Notes".
-function groupedSections(payload: Payload, groupBy: "author" | "day"): string[] {
-  const lines: string[] = [];
-  const notes: string[] = [];
-  const tagged: TaggedCommit[] = [];
+// A repository without commits or with an error has no section. The overview
+// table and the notes show it.
+function repoSections(payload: Payload): Section[] {
+  return payload.repositories.flatMap((repo) =>
+    "error" in repo || repo.commitCount === 0
+      ? []
+      : [
+          {
+            commits: repo.commits.map((commit) => ({ commit, repo: repo.name })),
+            heading: repo.name,
+            layout: ({ commit }: TaggedCommit) => ({ author: true, date: commit.date.slice(0, 10) }),
+            summary: [
+              pluralize(repo.commitCount, "commit"),
+              pluralize(authorCount(repo.commits), "author"),
+              describeDays(repo.commits.map((commit) => commit.date.slice(0, 10))),
+            ],
+          },
+        ],
+  );
+}
 
-  for (const repo of payload.repositories) {
-    if ("error" in repo) {
-      notes.push(`- ${repo.name}: Error: ${repo.error}`);
-      continue;
-    }
-
-    for (const note of repoNotes(repo, payload.filters)) {
-      notes.push(`- ${repo.name}: ${note}`);
-    }
-
-    if (repo.truncated && repo.commitCount > 0) {
-      notes.push(`- ${repo.name}: _${truncationMessage(repo.commitCount + (repo.excludedCount ?? 0))}_`);
-    }
-
-    tagged.push(...repo.commits.map((commit) => ({ commit, repo: repo.name })));
-  }
-
-  if (notes.length > 0) {
-    lines.push("## Notes", "", ...notes, "");
-  }
-
-  if (tagged.length === 0) {
-    lines.push("_No commits found._", "");
-    return lines;
-  }
+// Day and author sections mix the commits of every repository.
+function groupedSections(payload: Payload, groupBy: "author" | "day"): Section[] {
+  const tagged = payload.repositories.flatMap((repo) => repo.commits.map((commit) => ({ commit, repo: repo.name })));
 
   // The sort is stable, so commits with the same time keep the config order.
   tagged.sort((a, b) => new Date(a.commit.date).getTime() - new Date(b.commit.date).getTime());
@@ -312,82 +354,89 @@ function groupedSections(payload: Payload, groupBy: "author" | "day"): string[] 
     keys.sort((a, b) => (groups.get(b)?.length ?? 0) - (groups.get(a)?.length ?? 0) || (a < b ? -1 : a > b ? 1 : 0));
   }
 
-  for (const key of keys) {
+  return keys.map((key) => {
     const commits = groups.get(key) ?? [];
     const repos = pluralize(new Set(commits.map((entry) => entry.repo)).size, "repository", "repositories");
 
-    if (groupBy === "day") {
-      lines.push(
-        ...sectionLines({
+    return groupBy === "day"
+      ? {
           commits,
           heading: key,
-          layout: ({ repo }) => ({ author: true, repo }),
+          layout: ({ repo }: TaggedCommit) => ({ author: true, repo }),
           summary: [
             pluralize(commits.length, "commit"),
-            pluralize(new Set(commits.map(({ commit }) => commit.authorName)).size, "author"),
+            pluralize(authorCount(commits.map(({ commit }) => commit)), "author"),
             repos,
           ],
-        }),
-      );
-    } else {
-      lines.push(
-        ...sectionLines({
+        }
+      : {
           commits,
           heading: inlineCode(key),
-          layout: ({ commit, repo }) => ({ author: false, date: localDay(commit), repo }),
+          layout: ({ commit, repo }: TaggedCommit) => ({ author: false, date: localDay(commit), repo }),
           summary: [
             pluralize(commits.length, "commit"),
             repos,
             describeDays(commits.map(({ commit }) => localDay(commit))),
           ],
-        }),
-      );
-    }
-  }
-
-  return lines;
+        };
+  });
 }
 
-// The instruction goes above the report. Pass null to leave it out.
-export function toMarkdown(
-  payload: Payload,
-  instruction: string | null = LLM_INSTRUCTION,
-  groupBy: GroupBy = "repo",
-): string {
+// The text to paste into an LLM chat: the instruction, the range and filters,
+// and the commit sections. Each commit list keeps its own fence, so commit
+// text stays apart from the instruction after the paste.
+function reportBlockLines(payload: Payload, instruction: string | null, groupBy: GroupBy): string[] {
   const lines: string[] = [];
 
-  lines.push(`# Git activity`);
-  lines.push("");
-
   if (instruction !== null) {
-    lines.push("Suggested LLM instruction:");
-    lines.push("");
-    lines.push(instruction);
-    lines.push("");
-    lines.push("---");
-    lines.push("");
+    lines.push(instruction, "", "---", "");
   }
 
   lines.push(
-    `Range: ${formatLocalDateTime(new Date(payload.range.since))} → ${formatLocalDateTime(new Date(payload.range.until))} (local)`,
+    rangeLine(payload),
+    `Total: ${pluralize(payload.totals.commits, "commit")} in ${pluralize(payload.totals.repositories, "repository", "repositories")}`,
   );
-  lines.push(`Total: ${payload.totals.commits} commits across ${payload.totals.repositories} repositories`);
 
   if (payload.totals.stats) {
     lines.push(`Diff: ${formatDiffStats(payload.totals.stats)}`);
   }
 
-  if (payload.filters.author) {
-    lines.push(`Author filter: \`${payload.filters.author}\``);
+  lines.push(`Filters: ${describeFilters(payload.filters)}`, "");
+
+  const sections = groupBy === "repo" ? repoSections(payload) : groupedSections(payload, groupBy);
+  lines.push(...sections.flatMap(sectionLines));
+
+  while (lines.at(-1) === "") lines.pop();
+  return lines;
+}
+
+// The report has an overview for people and one block to copy for an LLM.
+// The instruction goes at the top of the block. Pass null to leave it out.
+export function toMarkdown(
+  payload: Payload,
+  instruction: string | null = LLM_INSTRUCTION,
+  groupBy: GroupBy = "repo",
+): string {
+  const lines = ["# Git activity", "", rangeLine(payload), "", ...overviewLines(payload), ""];
+  const notes = noteLines(payload);
+
+  if (notes.length > 0) {
+    lines.push("## Notes", "", ...notes, "");
   }
 
-  lines.push(`Merge commits: ${payload.filters.includeMergeCommits ? "included" : "excluded"}`);
-  lines.push(`Branches: ${payload.filters.allBranches ? "local and remote branches" : "current branch only"}`);
-  lines.push("");
+  if (payload.totals.commits === 0) {
+    lines.push("_No commits found._");
+    return lines.join("\n");
+  }
 
-  lines.push(...(groupBy === "repo" ? repoSections(payload) : groupedSections(payload, groupBy)));
+  lines.push("## Report", "");
 
-  return lines.join("\n").trimEnd();
+  if (instruction !== null) {
+    lines.push("Copy the block below into an LLM chat. It starts with the instruction.", "");
+  }
+
+  lines.push(...fenceCodeBlock(reportBlockLines(payload, instruction, groupBy), "markdown"));
+  return lines.join("\n");
 }
 
 // Sends the report to the Claude API and returns the summary. The instruction

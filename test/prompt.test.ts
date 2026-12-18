@@ -6,8 +6,8 @@ import { test } from "node:test";
 import { fenceCodeBlock, LLM_DATA_NOTICE, LLM_INSTRUCTION, resolveInstruction } from "../scripts/prompt.ts";
 import { createTempDir } from "./helpers/git-repo.ts";
 
-test("fenceCodeBlock uses four backticks by default", () => {
-  assert.deepEqual(fenceCodeBlock(["- a"]), ["````", "- a", "````"]);
+test("fenceCodeBlock uses three backticks by default", () => {
+  assert.deepEqual(fenceCodeBlock(["- a"]), ["```", "- a", "```"]);
 });
 
 test("fenceCodeBlock outgrows backtick runs in the text", () => {

@@ -63,11 +63,12 @@ export function resolveInstruction(options: {
 }
 
 /**
- * Wraps untrusted text in a fenced code block. The fence is at least four
+ * Wraps untrusted text in a fenced code block. The fence is at least three
  * backticks and always longer than the longest backtick run in the text,
- * so the text cannot close the block early.
+ * so the text cannot close the block early. A block that holds fenced blocks
+ * gets a longer fence than any of them. The info string names the language.
  */
-export function fenceCodeBlock(lines: string[]): string[] {
+export function fenceCodeBlock(lines: string[], info = ""): string[] {
   let longestRun = 0;
 
   for (const line of lines) {
@@ -76,6 +77,6 @@ export function fenceCodeBlock(lines: string[]): string[] {
     }
   }
 
-  const fence = "`".repeat(Math.max(4, longestRun + 1));
-  return [fence, ...lines, fence];
+  const fence = "`".repeat(Math.max(3, longestRun + 1));
+  return [`${fence}${info}`, ...lines, fence];
 }
